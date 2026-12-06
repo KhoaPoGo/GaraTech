@@ -121,6 +121,8 @@ public final class DashboardTiepNhanPanel extends BasePanel {
     // 6. Bảng xe đang xử lý tại xưởng kèm Bộ lọc trạng thái
     private final JComboBox<String> cboFilterStatus = new JComboBox<>(new String[]{
             "Tất cả trạng thái",
+            "Đang kiểm tra",
+            "Chờ xác nhận báo giá",
             "Chờ sửa chữa",
             "Đang sửa chữa",
             "Chờ linh kiện"
@@ -212,7 +214,7 @@ public final class DashboardTiepNhanPanel extends BasePanel {
         JPanel pnlBoxes = new JPanel(new GridLayout(2, 2, 8, 8));
         pnlBoxes.setOpaque(false);
 
-        boxChoSua = taoMiniBox("Chờ sửa chữa", lblMiniValChoSua, new Color(0xEA, 0x58, 0x0C), new Color(0xFF, 0xED, 0xD5));
+        boxChoSua = taoMiniBox("Kiểm tra / Báo giá / Chờ sửa", lblMiniValChoSua, new Color(0xEA, 0x58, 0x0C), new Color(0xFF, 0xED, 0xD5));
         boxDangSua = taoMiniBox("Đang sửa chữa", lblMiniValDangSua, new Color(0x25, 0x63, 0xEB), new Color(0xDB, 0xEA, 0xFE));
         boxChoLK = taoMiniBox("Chờ linh kiện", lblMiniValChoLK, new Color(0xD9, 0x77, 0x06), new Color(0xFE, 0xF3, 0xC7));
         boxChoThu = taoMiniBox("Chờ thu tiền", lblMiniValChoThu, new Color(0x05, 0x96, 0x69), new Color(0xD1, 0xFA, 0xE5));
@@ -395,7 +397,7 @@ public final class DashboardTiepNhanPanel extends BasePanel {
         cardChoGiao.setValue(String.valueOf(data.hoanTatChoGiao()), "Đã xong · Chờ bàn giao");
 
         // 2. Cập nhật Tình trạng xe tại xưởng
-        int choSua = data.choSua();
+        int choSua = data.dangKiemTra() + data.choBaoGia() + data.choSua();
         int dangSua = data.dangSua();
         int choLK = data.choLinhKien();
         int choThu = data.hoanTatChoGiao();
@@ -449,9 +451,11 @@ public final class DashboardTiepNhanPanel extends BasePanel {
 
         for (PhieuDangXuLyRow r : currentDangXuLyRows) {
             boolean match = switch (idx) {
-                case 1 -> "CHO_SUA".equalsIgnoreCase(r.trangThai());
-                case 2 -> "DANG_SUA".equalsIgnoreCase(r.trangThai());
-                case 3 -> "CHO_LINH_KIEN".equalsIgnoreCase(r.trangThai());
+                case 1 -> "DANG_KIEM_TRA".equalsIgnoreCase(r.trangThai());
+                case 2 -> "CHO_BAO_GIA".equalsIgnoreCase(r.trangThai());
+                case 3 -> "CHO_SUA".equalsIgnoreCase(r.trangThai());
+                case 4 -> "DANG_SUA".equalsIgnoreCase(r.trangThai());
+                case 5 -> "CHO_LINH_KIEN".equalsIgnoreCase(r.trangThai());
                 default -> true;
             };
 
@@ -572,6 +576,16 @@ public final class DashboardTiepNhanPanel extends BasePanel {
             Color fg;
             Color border;
             switch (tt) {
+                case DANG_KIEM_TRA -> {
+                    bg = new Color(0xEF, 0xF6, 0xFF);
+                    fg = new Color(0x1D, 0x4E, 0xD8);
+                    border = new Color(0xBF, 0xDB, 0xFE);
+                }
+                case CHO_BAO_GIA -> {
+                    bg = new Color(0xFF, 0xFB, 0xEB);
+                    fg = new Color(0xB4, 0x53, 0x09);
+                    border = new Color(0xFD, 0xE6, 0x8A);
+                }
                 case CHO_SUA -> {
                     bg = new Color(0xFE, 0xF3, 0xC7); // Cam nhạt
                     fg = new Color(0xB4, 0x53, 0x09);
@@ -591,6 +605,16 @@ public final class DashboardTiepNhanPanel extends BasePanel {
                     bg = new Color(0xEC, 0xFD, 0xF3); // Xanh lá nhạt
                     fg = new Color(0x02, 0x7A, 0x48);
                     border = new Color(0xA6, 0xF4, 0xC5);
+                }
+                case DA_THANH_TOAN -> {
+                    bg = new Color(0xE0, 0xF2, 0xFE);
+                    fg = new Color(0x03, 0x69, 0xA1);
+                    border = new Color(0xBA, 0xE6, 0xFD);
+                }
+                case DA_HUY -> {
+                    bg = new Color(0xFE, 0xE2, 0xE2);
+                    fg = new Color(0xB9, 0x1C, 0x1C);
+                    border = new Color(0xFE, 0xCA, 0xCA);
                 }
                 default -> {
                     bg = new Color(0xF2, 0xF4, 0xF7);
@@ -723,7 +747,7 @@ public final class DashboardTiepNhanPanel extends BasePanel {
         boxChoSua.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                cboFilterStatus.setSelectedIndex(1);
+                cboFilterStatus.setSelectedIndex(3);
                 applyFilterStatus();
             }
         });
@@ -731,7 +755,7 @@ public final class DashboardTiepNhanPanel extends BasePanel {
         boxDangSua.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                cboFilterStatus.setSelectedIndex(2);
+                cboFilterStatus.setSelectedIndex(4);
                 applyFilterStatus();
             }
         });
@@ -739,7 +763,7 @@ public final class DashboardTiepNhanPanel extends BasePanel {
         boxChoLK.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                cboFilterStatus.setSelectedIndex(3);
+                cboFilterStatus.setSelectedIndex(5);
                 applyFilterStatus();
             }
         });
@@ -756,8 +780,11 @@ public final class DashboardTiepNhanPanel extends BasePanel {
         tblDangXuLy.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && tblDangXuLy.getSelectedRow() >= 0) {
-                    Navigator.go(Screen.TIEP_NHAN_XE);
+                int viewRow = tblDangXuLy.getSelectedRow();
+                if (e.getClickCount() == 2 && viewRow >= 0) {
+                    int modelRow = tblDangXuLy.convertRowIndexToModel(viewRow);
+                    String maPhieu = String.valueOf(modelDangXuLy.getValueAt(modelRow, 0));
+                    Navigator.go(Screen.TIEP_NHAN_XE, maPhieu);
                 }
             }
         });

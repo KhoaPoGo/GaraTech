@@ -19,12 +19,9 @@ public class HoaDon {
     private NhanVien nhanVien;
     private KhuyenMai khuyenMai;
     private LocalDateTime ngayLap = LocalDateTime.now();
-    private double tongTienDichVu;
-    private double tongTienPhuTung;
     private double chiPhiKhac;
     private double giamGia;
     private double thueVAT = 10.0;
-    private double tongTienThanhToan;
     private PhuongThucThanhToan phuongThucTT = PhuongThucThanhToan.TIEN_MAT;
     private TrangThaiThanhToan trangThaiThanhToan = TrangThaiThanhToan.DA_THANH_TOAN;
     private String maGiaoDich; // Mã GD ngân hàng nếu chuyển khoản
@@ -40,18 +37,15 @@ public class HoaDon {
     }
 
     public HoaDon(String maHoaDon, PhieuTiepNhanSuaChua phieuSuaChua, NhanVien nhanVien, LocalDateTime ngayLap,
-                  double tongTienDichVu, double tongTienPhuTung, double chiPhiKhac, double giamGia,
-                  double thueVAT, double tongTienThanhToan, PhuongThucThanhToan phuongThucTT, TrangThaiThanhToan trangThaiThanhToan) {
+                  double chiPhiKhac, double giamGia, double thueVAT,
+                  PhuongThucThanhToan phuongThucTT, TrangThaiThanhToan trangThaiThanhToan) {
         this.maHoaDon = maHoaDon;
         this.phieuSuaChua = phieuSuaChua;
         this.nhanVien = nhanVien;
         this.ngayLap = ngayLap != null ? ngayLap : LocalDateTime.now();
-        this.tongTienDichVu = tongTienDichVu;
-        this.tongTienPhuTung = tongTienPhuTung;
         this.chiPhiKhac = chiPhiKhac;
         this.giamGia = giamGia;
         this.thueVAT = thueVAT;
-        this.tongTienThanhToan = tongTienThanhToan;
         this.phuongThucTT = phuongThucTT != null ? phuongThucTT : PhuongThucThanhToan.TIEN_MAT;
         this.trangThaiThanhToan = trangThaiThanhToan != null ? trangThaiThanhToan : TrangThaiThanhToan.DA_THANH_TOAN;
     }
@@ -153,20 +147,54 @@ public class HoaDon {
         if (dt != null) this.ngayLap = dt;
     }
 
-    public double getTongTienDichVu() {
-        return tongTienDichVu;
+    /** Thuộc tính dẫn xuất: tính tổng tiền dịch vụ từ chi tiết hóa đơn (hoặc phiếu sửa chữa). */
+    public double tinhTongTienDichVu() {
+        if (dsChiTiet != null && !dsChiTiet.isEmpty()) {
+            double sum = 0;
+            for (ChiTietHoaDon ct : dsChiTiet) {
+                if (ct != null && "DichVu".equalsIgnoreCase(ct.getLoaiChiTiet())) {
+                    sum += ct.getThanhTien();
+                }
+            }
+            return sum;
+        }
+        if (phieuSuaChua != null && phieuSuaChua.getChiTietDichVu() != null) {
+            double sum = 0;
+            for (ChiTietDichVu ct : phieuSuaChua.getChiTietDichVu()) {
+                if (ct != null) sum += ct.getThanhTien();
+            }
+            return sum;
+        }
+        return 0;
     }
 
-    public void setTongTienDichVu(double tongTienDichVu) {
-        this.tongTienDichVu = tongTienDichVu;
+    public double getTongTienDichVu() {
+        return tinhTongTienDichVu();
+    }
+
+    /** Thuộc tính dẫn xuất: tính tổng tiền phụ tùng từ chi tiết hóa đơn (hoặc phiếu sửa chữa). */
+    public double tinhTongTienPhuTung() {
+        if (dsChiTiet != null && !dsChiTiet.isEmpty()) {
+            double sum = 0;
+            for (ChiTietHoaDon ct : dsChiTiet) {
+                if (ct != null && "PhuTung".equalsIgnoreCase(ct.getLoaiChiTiet())) {
+                    sum += ct.getThanhTien();
+                }
+            }
+            return sum;
+        }
+        if (phieuSuaChua != null && phieuSuaChua.getChiTietLinhKien() != null) {
+            double sum = 0;
+            for (ChiTietLinhKien ct : phieuSuaChua.getChiTietLinhKien()) {
+                if (ct != null) sum += ct.getThanhTien();
+            }
+            return sum;
+        }
+        return 0;
     }
 
     public double getTongTienPhuTung() {
-        return tongTienPhuTung;
-    }
-
-    public void setTongTienPhuTung(double tongTienPhuTung) {
-        this.tongTienPhuTung = tongTienPhuTung;
+        return tinhTongTienPhuTung();
     }
 
     public double getChiPhiKhac() {
@@ -193,12 +221,15 @@ public class HoaDon {
         this.thueVAT = thueVAT;
     }
 
-    public double getTongTienThanhToan() {
-        return tongTienThanhToan;
+    /** Thuộc tính dẫn xuất: tính tổng tiền thanh toán sau giảm giá và VAT. */
+    public double tinhTongTien() {
+        double tongTruocThue = Math.max(0, tinhTongTienDichVu() + tinhTongTienPhuTung() + chiPhiKhac - giamGia);
+        double tienThue = Math.round(tongTruocThue * (thueVAT / 100.0));
+        return tongTruocThue + tienThue;
     }
 
-    public void setTongTienThanhToan(double tongTienThanhToan) {
-        this.tongTienThanhToan = tongTienThanhToan;
+    public double getTongTienThanhToan() {
+        return tinhTongTien();
     }
 
     // ---- Phương thức thanh toán (Enum PhuongThucThanhToan) ----
@@ -290,9 +321,9 @@ public class HoaDon {
     @Override
     public String toString() {
         return "HoaDon [maHoaDon=" + maHoaDon + ", maPhieu=" + getMaPhieu() + ", ngayLap=" + ngayLap
-                + ", tongTienDichVu=" + tongTienDichVu + ", tongTienPhuTung=" + tongTienPhuTung
+                + ", tongTienDichVu=" + tinhTongTienDichVu() + ", tongTienPhuTung=" + tinhTongTienPhuTung()
                 + ", chiPhiKhac=" + chiPhiKhac + ", giamGia=" + giamGia + ", thueVAT=" + thueVAT
-                + ", tongTienThanhToan=" + tongTienThanhToan + ", phuongThucTT=" + phuongThucTT
+                + ", tongTienThanhToan=" + tinhTongTien() + ", phuongThucTT=" + phuongThucTT
                 + ", trangThaiThanhToan=" + trangThaiThanhToan + "]";
     }
 }

@@ -61,9 +61,11 @@ public final class TraCuuKhachHangDialog extends JDialog {
 
         if (initialKeyword != null && !initialKeyword.isBlank()) {
             txtFilter.setText(initialKeyword.trim());
+            loadData();
+        } else {
+            btnSelect.setEnabled(false);
+            lblCount.setText("Nhập tên, SĐT hoặc biển số xe để tra cứu khách hàng.");
         }
-
-        loadData();
 
         pack();
         setLocationRelativeTo(owner);
@@ -136,7 +138,14 @@ public final class TraCuuKhachHangDialog extends JDialog {
     }
 
     private void loadDataFiltered(String kw) {
-        currentList = KhachHangXeBus.search(kw, kw);
+        if (kw == null || kw.isBlank()) {
+            currentList.clear();
+            tableModel.setRowCount(0);
+            btnSelect.setEnabled(false);
+            lblCount.setText("Nhập tên, SĐT hoặc biển số xe để tra cứu khách hàng.");
+            return;
+        }
+        currentList = KhachHangXeBus.searchAny(kw);
         tableModel.setRowCount(0);
 
         for (KhachHangOverview item : currentList) {

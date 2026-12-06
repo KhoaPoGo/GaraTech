@@ -63,9 +63,22 @@ public class PhieuTiepNhanSuaChuaBus {
     ) {}
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 1. TẠO PHIẾU TIẾP NHẬN BAN ĐẦU (Chỉ định KTV, trạng thái CHO_SUA)
+    // 1. TẠO PHIẾU TIẾP NHẬN BAN ĐẦU (Mặc định DANG_KIEM_TRA; hoặc CHO_SUA nếu bỏ qua kiểm tra)
     // ─────────────────────────────────────────────────────────────────────────
+    public String kiemTraXeDangTaiXuong(String bienSo) {
+        if (bienSo == null || bienSo.isBlank()) return null;
+        try {
+            return phieuDao.findActivePhieuByBienSo(bienSo.trim());
+        } catch (SQLException e) {
+            return null;
+        }
+    }
+
     public String taoPhieuTiepNhan(TiepNhanInput in, List<ChiTietDichVu> dsDichVuDuKien) throws Exception {
+        return taoPhieuTiepNhan(in, dsDichVuDuKien, false);
+    }
+
+    public String taoPhieuTiepNhan(TiepNhanInput in, List<ChiTietDichVu> dsDichVuDuKien, boolean boQuaKiemTra) throws Exception {
         validateTiepNhanInput(in);
 
         // 1. Kiểm tra Khách hàng
@@ -83,16 +96,33 @@ public class PhieuTiepNhanSuaChuaBus {
             throw new BusinessException("Xe " + in.bienSo() + " không thuộc sở hữu của khách hàng " + kh.getHoTen() + ".");
         }
 
-        // 3. Kiểm tra số ODO
+        // 3. Chặn tạo trùng phiếu cho cùng một xe đang xử lý tại xưởng
+        String phieuDangMo = phieuDao.findActivePhieuByBienSo(xe.getBienSo());
+        if (phieuDangMo != null) {
+            throw new BusinessException(String.format(
+                    "Xe mang biển số %s đang có phiếu %s chưa hoàn tất tại xưởng. Không thể lập phiếu tiếp nhận trùng.",
+                    xe.getBienSo(), phieuDangMo));
+        }
+
+        // 4. Kiểm tra số ODO
         if (in.soKmTiepNhan() < xe.getSoKmHienTai()) {
             throw new BusinessException(String.format(
                     "Số km tiếp nhận (%,.0f km) không được nhỏ hơn số km hiện tại của xe (%,.0f km).",
                     in.soKmTiepNhan(), xe.getSoKmHienTai()));
         }
 
-        // 4. Kiểm tra KTV chính không trùng TNV
+        // 5. Kiểm tra KTV chính không trùng TNV
         if (in.maNVKyThuat() != null && !in.maNVKyThuat().isBlank() && in.maNVKyThuat().equals(in.maNVTiepNhan())) {
             throw new BusinessException("Kỹ thuật viên chính phụ trách phải khác với nhân viên tiếp nhận.");
+        }
+
+        if (boQuaKiemTra) {
+            if (dsDichVuDuKien == null || dsDichVuDuKien.isEmpty()) {
+                throw new BusinessException("Khi bỏ qua bước kiểm tra, vui lòng chọn ít nhất 1 dịch vụ đã chốt với khách.");
+            }
+            if (in.maNVKyThuat() == null || in.maNVKyThuat().isBlank()) {
+                throw new BusinessException("Khi chuyển thẳng Chờ sửa chữa, vui lòng phân công Kỹ thuật viên phụ trách.");
+            }
         }
 
         PhieuTiepNhanSuaChua phieu = new PhieuTiepNhanSuaChua();
@@ -114,7 +144,7 @@ public class PhieuTiepNhanSuaChuaBus {
         phieu.setTinhTrangXe(in.tinhTrangXe() != null ? in.tinhTrangXe().trim() : "");
         phieu.setSoKmTiepNhan(in.soKmTiepNhan());
         phieu.setMucNhienLieu(in.mucNhienLieu());
-        phieu.setTrangThai(TrangThaiPhieu.CHO_SUA);
+        phieu.setTrangThaiRaw(boQuaKiemTra ? TrangThaiPhieu.CHO_SUA : TrangThaiPhieu.DANG_KIEM_TRA);
 
         if (dsDichVuDuKien != null) {
             phieu.setChiTietDichVu(dsDichVuDuKien);
@@ -135,8 +165,8 @@ public class PhieuTiepNhanSuaChuaBus {
         if (phieu == null) {
             throw new BusinessException("Không tìm thấy phiếu " + in.maPhieu());
         }
-        if (phieu.getTrangThai() == TrangThaiPhieu.HOAN_TAT) {
-            throw new BusinessException("Phiếu đã Hoàn tất và bị khóa, không được chỉnh sửa.");
+        if (phieu.getTrangThai() != null && phieu.getTrangThai().isLocked()) {
+            throw new BusinessException("Phiếu đã " + phieu.getTrangThai().label() + " và bị khóa, không được chỉnh sửa.");
         }
         if (in.soKmTiepNhan() < 0) {
             throw new BusinessException("Số km tiếp nhận không hợp lệ.");
@@ -173,6 +203,98 @@ public class PhieuTiepNhanSuaChuaBus {
     // ─────────────────────────────────────────────────────────────────────────
     // 2. CHUYỂN TRẠNG THÁI PHIẾU (Kiểm tra điều kiện & chống gian lận)
     // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * KTV hoàn tất kiểm tra xe & gửi đề xuất báo giá cho Tiếp nhận viên: DANG_KIEM_TRA -> CHO_BAO_GIA.
+     */
+    public void guiBaoGiaKiemTra(String maPhieu, String maKTV, String ketLuanKiemTra) throws Exception {
+        PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
+        if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
+
+        if (phieu.getTrangThai() != TrangThaiPhieu.DANG_KIEM_TRA) {
+            throw new BusinessException("Chỉ phiếu đang ở trạng thái 'Đang kiểm tra' mới có thể gửi báo giá.");
+        }
+        boolean coDichVu = phieu.getChiTietDichVu() != null && !phieu.getChiTietDichVu().isEmpty();
+        boolean coLinhKien = phieu.getChiTietLinhKien() != null && !phieu.getChiTietLinhKien().isEmpty();
+        boolean coKetLuan = ketLuanKiemTra != null && !ketLuanKiemTra.isBlank();
+        if (!coDichVu && !coLinhKien && !coKetLuan) {
+            throw new BusinessException("Vui lòng nhập kết luận kiểm tra hoặc thêm ít nhất 1 dịch vụ/linh kiện đề xuất trước khi gửi báo giá.");
+        }
+
+        phieuDao.updateTrangThai(maPhieu, TrangThaiPhieu.CHO_BAO_GIA, maKTV, ketLuanKiemTra);
+    }
+
+    /**
+     * Khách hàng đồng ý báo giá -> chuyển phiếu sang Chờ sửa chữa: CHO_BAO_GIA -> CHO_SUA.
+     */
+    public void duyetBaoGia(String maPhieu) throws Exception {
+        duyetBaoGia(maPhieu, null);
+    }
+
+    /**
+     * Khách hàng đồng ý báo giá & phân công KTV (kèm ghi chú cho thợ nếu có): CHO_BAO_GIA -> CHO_SUA.
+     */
+    public void duyetBaoGia(String maPhieu, String ghiChuChoTho) throws Exception {
+        PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
+        if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
+
+        if (phieu.getTrangThai() != TrangThaiPhieu.CHO_BAO_GIA) {
+            throw new BusinessException("Chỉ phiếu đang ở trạng thái 'Chờ xác nhận báo giá' mới có thể duyệt báo giá.");
+        }
+        boolean coDichVu = phieu.getChiTietDichVu() != null && !phieu.getChiTietDichVu().isEmpty();
+        boolean coLinhKien = phieu.getChiTietLinhKien() != null && !phieu.getChiTietLinhKien().isEmpty();
+        if (!coDichVu && !coLinhKien) {
+            throw new BusinessException("Báo giá chưa có dịch vụ hoặc linh kiện nào. Vui lòng thêm hạng mục trước khi xác nhận.");
+        }
+        boolean coKtvChinh = phieu.getNhanVienKyThuat() != null && phieu.getNhanVienKyThuat().getMaNV() != null
+                && !phieu.getNhanVienKyThuat().getMaNV().isBlank();
+        boolean tatCaDvCoKtv = coDichVu && phieu.getChiTietDichVu().stream()
+                .allMatch(ct -> ct.getNhanVienKyThuat() != null && ct.getNhanVienKyThuat().getMaNV() != null
+                        && !ct.getNhanVienKyThuat().getMaNV().isBlank());
+        if (!coKtvChinh && !tatCaDvCoKtv) {
+            throw new BusinessException("Vui lòng phân công Kỹ thuật viên phụ trách trước khi duyệt sang Chờ sửa chữa.");
+        }
+
+        String ghiChu = (ghiChuChoTho != null && !ghiChuChoTho.isBlank()) ? ghiChuChoTho.trim() : null;
+        phieuDao.updateTrangThai(maPhieu, TrangThaiPhieu.CHO_SUA, null, ghiChu);
+    }
+
+    /**
+     * Yêu cầu KTV kiểm tra lại xe: CHO_BAO_GIA -> DANG_KIEM_TRA.
+     */
+    public void yeuCauKiemTraLai(String maPhieu, String ghiChu) throws Exception {
+        PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
+        if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
+
+        if (phieu.getTrangThai() != TrangThaiPhieu.CHO_BAO_GIA) {
+            throw new BusinessException("Chỉ phiếu ở trạng thái 'Chờ xác nhận báo giá' mới có thể trả về kiểm tra lại.");
+        }
+
+        String note = phieu.getGhiChuKyThuat();
+        if (ghiChu != null && !ghiChu.isBlank()) {
+            note = (note != null && !note.isBlank() ? note.trim() + "\n" : "")
+                    + "[Yêu cầu kiểm tra lại]: " + ghiChu.trim();
+            if (note.length() > 500) note = note.substring(0, 500);
+        }
+        phieuDao.updateTrangThai(maPhieu, TrangThaiPhieu.DANG_KIEM_TRA, null, note);
+    }
+
+    /**
+     * Hủy phiếu tiếp nhận (khi khách từ chối báo giá hoặc hủy trước khi sửa): -> DA_HUY.
+     */
+    public void huyPhieu(String maPhieu, String lyDoHuy) throws Exception {
+        PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
+        if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
+
+        TrangThaiPhieu tt = phieu.getTrangThai();
+        if (tt != TrangThaiPhieu.DANG_KIEM_TRA && tt != TrangThaiPhieu.CHO_BAO_GIA && tt != TrangThaiPhieu.CHO_SUA) {
+            throw new BusinessException("Không thể hủy phiếu khi đang sửa chữa, chờ linh kiện, đã hoàn tất hoặc đã hủy.");
+        }
+
+        if (!phieuDao.huyPhieu(maPhieu, lyDoHuy)) {
+            throw new BusinessException("Không thể hủy phiếu " + maPhieu + ". Vui lòng kiểm tra lại trạng thái.");
+        }
+    }
 
     /**
      * Kỹ thuật viên bắt đầu sửa chữa xe được phân công: CHO_SUA -> DANG_SUA.
@@ -238,14 +360,23 @@ public class PhieuTiepNhanSuaChuaBus {
     // ─────────────────────────────────────────────────────────────────────────
 
     public void themDichVu(String maPhieu, String maDichVu, int soLuong, String ghiChu) throws Exception {
+        themDichVu(maPhieu, maDichVu, soLuong, ghiChu, null);
+    }
+
+    public void themDichVu(String maPhieu, String maDichVu, int soLuong, String ghiChu, String maNVKyThuat) throws Exception {
         PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
         if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
 
-        if (phieu.getTrangThai() == TrangThaiPhieu.HOAN_TAT) {
-            throw new BusinessException("Phiếu đã HOÀN TẤT - Bị khóa toàn diện, không thể thêm dịch vụ.");
+        if (phieu.getTrangThai() != null && phieu.getTrangThai().isLocked()) {
+            throw new BusinessException("Phiếu đã " + phieu.getTrangThai().label() + " - Bị khóa toàn diện, không thể thêm dịch vụ.");
         }
         if (soLuong <= 0) {
             throw new BusinessException("Số lượng dịch vụ phải lớn hơn 0.");
+        }
+        if (maNVKyThuat != null && !maNVKyThuat.isBlank()
+                && phieu.getNhanVienTiepNhan() != null
+                && maNVKyThuat.trim().equalsIgnoreCase(phieu.getNhanVienTiepNhan().getMaNV())) {
+            throw new BusinessException("Kỹ thuật viên thực hiện dịch vụ không được trùng với nhân viên tiếp nhận.");
         }
 
         DichVu dv = dichVuDao.findById(maDichVu);
@@ -253,15 +384,36 @@ public class PhieuTiepNhanSuaChuaBus {
             throw new BusinessException("Dịch vụ không tồn tại trong hệ thống.");
         }
 
-        phieuDao.themChiTietDichVu(maPhieu, maDichVu, soLuong, dv.getTienCong(), ghiChu);
+        String ktv = (maNVKyThuat != null && !maNVKyThuat.isBlank())
+                ? maNVKyThuat.trim()
+                : (phieu.getNhanVienKyThuat() != null ? phieu.getNhanVienKyThuat().getMaNV() : null);
+
+        phieuDao.themChiTietDichVu(maPhieu, maDichVu, soLuong, dv.getTienCong(), ghiChu, ktv);
+    }
+
+    public void phanCongKtvChoDichVu(String maPhieu, String maDichVu, String maNVKyThuat) throws Exception {
+        PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
+        if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
+
+        if (phieu.getTrangThai() != null && phieu.getTrangThai().isLocked()) {
+            throw new BusinessException("Phiếu đã " + phieu.getTrangThai().label() + " - Không thể phân công lại dịch vụ.");
+        }
+        if (maNVKyThuat != null && !maNVKyThuat.isBlank()
+                && phieu.getNhanVienTiepNhan() != null
+                && maNVKyThuat.trim().equalsIgnoreCase(phieu.getNhanVienTiepNhan().getMaNV())) {
+            throw new BusinessException("Kỹ thuật viên thực hiện dịch vụ không được trùng với nhân viên tiếp nhận.");
+        }
+        if (!phieuDao.capNhatKtvChoDichVu(maPhieu, maDichVu, maNVKyThuat)) {
+            throw new BusinessException("Không tìm thấy dịch vụ " + maDichVu + " trên phiếu " + maPhieu + ".");
+        }
     }
 
     public void xoaDichVu(String maPhieu, String maDichVu) throws Exception {
         PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
         if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
 
-        if (phieu.getTrangThai() == TrangThaiPhieu.HOAN_TAT) {
-            throw new BusinessException("Phiếu đã HOÀN TẤT - Bị khóa toàn diện, không thể xóa dịch vụ.");
+        if (phieu.getTrangThai() != null && phieu.getTrangThai().isLocked()) {
+            throw new BusinessException("Phiếu đã " + phieu.getTrangThai().label() + " - Bị khóa toàn diện, không thể xóa dịch vụ.");
         }
 
         phieuDao.xoaChiTietDichVu(maPhieu, maDichVu);
@@ -271,8 +423,8 @@ public class PhieuTiepNhanSuaChuaBus {
         PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
         if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
 
-        if (phieu.getTrangThai() == TrangThaiPhieu.HOAN_TAT) {
-            throw new BusinessException("Phiếu đã HOÀN TẤT - Bị khóa toàn diện, không thể thêm linh kiện.");
+        if (phieu.getTrangThai() != null && phieu.getTrangThai().isLocked()) {
+            throw new BusinessException("Phiếu đã " + phieu.getTrangThai().label() + " - Bị khóa toàn diện, không thể thêm linh kiện.");
         }
         if (soLuong <= 0) {
             throw new BusinessException("Số lượng linh kiện phải lớn hơn 0.");
@@ -295,8 +447,8 @@ public class PhieuTiepNhanSuaChuaBus {
         PhieuTiepNhanSuaChua phieu = layThongTinPhieu(maPhieu);
         if (phieu == null) throw new BusinessException("Không tìm thấy phiếu " + maPhieu);
 
-        if (phieu.getTrangThai() == TrangThaiPhieu.HOAN_TAT) {
-            throw new BusinessException("Phiếu đã HOÀN TẤT - Bị khóa toàn diện, không thể xóa linh kiện.");
+        if (phieu.getTrangThai() != null && phieu.getTrangThai().isLocked()) {
+            throw new BusinessException("Phiếu đã " + phieu.getTrangThai().label() + " - Bị khóa toàn diện, không thể xóa linh kiện.");
         }
 
         phieuDao.xoaChiTietLinhKien(maPhieu, maPhuTung);

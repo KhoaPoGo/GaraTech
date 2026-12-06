@@ -508,15 +508,22 @@ public final class DanhSachKhachHangXePanel extends JPanel {
     }
 
     public void loadData() {
-        currentList = KhachHangXeBus.getAll();
+        String kw = searchKeywordField.getText();
+        String plate = searchPlateField.getText();
+        if ((kw == null || kw.isBlank()) && (plate == null || plate.isBlank())) {
+            currentList = new ArrayList<>();
+            tableModel.setRowCount(0);
+            clearDetail();
+            lblCustomerCount.setText("0 khách hàng");
+            lblPagingStatus.setText("Nhập tên/SĐT hoặc biển số xe để tra cứu khách hàng");
+            return;
+        }
+        currentList = KhachHangXeBus.search(kw, plate);
         updateCustomerTable(currentList);
     }
 
     private void doSearch() {
-        String kw = searchKeywordField.getText();
-        String plate = searchPlateField.getText();
-        currentList = KhachHangXeBus.search(kw, plate);
-        updateCustomerTable(currentList);
+        loadData();
     }
 
     private void updateCustomerTable(List<KhachHangOverview> list) {

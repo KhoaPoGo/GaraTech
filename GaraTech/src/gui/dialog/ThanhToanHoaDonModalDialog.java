@@ -412,32 +412,60 @@ public final class ThanhToanHoaDonModalDialog extends JDialog {
                 lblTienDvVal.setText(Fmt.money(tongTienDv));
                 lblTienLkVal.setText(Fmt.money(tongTienLk));
 
+                chonKhuyenMaiTotNhat(dsKmHieuLuc);
                 tinhToanTongTien();
             }
         }.execute();
     }
 
+    private void chonKhuyenMaiTotNhat(List<KhuyenMai> dsKm) {
+        if (dsKm == null || dsKm.isEmpty()) {
+            cboKhuyenMai.setSelectedIndex(0);
+            return;
+        }
+        KhuyenMai best = null;
+        double maxGiam = -1;
+        for (KhuyenMai km : dsKm) {
+            double giam = tinhTienGiamTheoKhuyenMai(km);
+            if (giam > maxGiam || (giam == maxGiam && best != null && km.getMucGiamPhanTram() > best.getMucGiamPhanTram())) {
+                maxGiam = giam;
+                best = km;
+            }
+        }
+        if (best != null) {
+            cboKhuyenMai.setSelectedItem(best);
+            apDungKhuyenMai();
+        } else {
+            cboKhuyenMai.setSelectedIndex(0);
+        }
+    }
+
+    private double tinhTienGiamTheoKhuyenMai(KhuyenMai km) {
+        if (km == null) return 0;
+        double giam = 0;
+        if (km.apDungTatCa()) {
+            giam = (tongTienDv + tongTienLk) * (km.getMucGiamPhanTram() / 100.0);
+        } else {
+            for (ChiTietDichVu dv : dsDv) {
+                String maDv = dv.getDichVu() != null ? dv.getDichVu().getMaDichVu() : null;
+                if (maDv != null && (km.getDsDichVuApDung().isEmpty() || km.getDsDichVuApDung().contains(maDv))) {
+                    giam += (dv.getSoLuong() * dv.getDonGiaThucHien()) * (km.getMucGiamPhanTram() / 100.0);
+                }
+            }
+            for (ChiTietLinhKien lk : dsLk) {
+                String maLk = lk.getPhuTung() != null ? lk.getPhuTung().getMaPhuTung() : null;
+                if (maLk != null && (km.getDsPhuTungApDung().isEmpty() || km.getDsPhuTungApDung().contains(maLk))) {
+                    giam += (lk.getSoLuong() * lk.getDonGiaXuat()) * (km.getMucGiamPhanTram() / 100.0);
+                }
+            }
+        }
+        return giam;
+    }
+
     private void apDungKhuyenMai() {
         Object sel = cboKhuyenMai.getSelectedItem();
         if (sel instanceof KhuyenMai km) {
-            double giam = 0;
-            if (km.apDungTatCa()) {
-                giam = (tongTienDv + tongTienLk) * (km.getMucGiamPhanTram() / 100.0);
-            } else {
-                for (ChiTietDichVu dv : dsDv) {
-                    String maDv = dv.getDichVu() != null ? dv.getDichVu().getMaDichVu() : null;
-                    if (maDv != null && (km.getDsDichVuApDung().isEmpty() || km.getDsDichVuApDung().contains(maDv))) {
-                        giam += (dv.getSoLuong() * dv.getDonGiaThucHien()) * (km.getMucGiamPhanTram() / 100.0);
-                    }
-                }
-                for (ChiTietLinhKien lk : dsLk) {
-                    String maLk = lk.getPhuTung() != null ? lk.getPhuTung().getMaPhuTung() : null;
-                    if (maLk != null && (km.getDsPhuTungApDung().isEmpty() || km.getDsPhuTungApDung().contains(maLk))) {
-                        giam += (lk.getSoLuong() * lk.getDonGiaXuat()) * (km.getMucGiamPhanTram() / 100.0);
-                    }
-                }
-            }
-            txtGiamGia.setText(String.valueOf(Math.round(giam)));
+            txtGiamGia.setText(String.valueOf(Math.round(tinhTienGiamTheoKhuyenMai(km))));
         } else {
             txtGiamGia.setText("0");
         }

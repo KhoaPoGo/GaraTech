@@ -248,7 +248,7 @@ public final class DichVuNhanSuPanel extends BasePanel {
         private final JButton btnNghi = UI.secondaryButton("Cho nghỉ việc");
 
         NhanVienTab() {
-            super("Tìm theo mã, tên, SĐT, vai trò…", "Mã NV", "Họ tên", "Vai trò", "Số điện thoại", "Email", "Hệ số", "Lương cơ bản", "Trạng thái");
+            super("Tìm theo mã, tên, SĐT, vai trò, chuyên ngành…", "Mã NV", "Họ tên", "Vai trò", "Chuyên ngành", "Số điện thoại", "Email", "Hệ số", "Lương cơ bản", "Trạng thái");
             JButton them = addButton(UI.primaryButton("+ Thêm nhân viên"));
             addButton(btnSua);
             addButton(btnNghi);
@@ -256,11 +256,12 @@ public final class DichVuNhanSuPanel extends BasePanel {
             btnSua.addActionListener(e -> { NhanVien n = current(); if (n != null) form(n); });
             btnNghi.addActionListener(e -> toggle());
             table.getColumnModel().getColumn(0).setPreferredWidth(80);
-            table.getColumnModel().getColumn(1).setPreferredWidth(160);
-            table.getColumnModel().getColumn(2).setPreferredWidth(150);
-            table.getColumnModel().getColumn(4).setPreferredWidth(200);
-            table.getColumnModel().getColumn(7).setCellRenderer(new StatusCellRenderer());
-            rightAlign(table, 5, 6);
+            table.getColumnModel().getColumn(1).setPreferredWidth(150);
+            table.getColumnModel().getColumn(2).setPreferredWidth(140);
+            table.getColumnModel().getColumn(3).setPreferredWidth(150);
+            table.getColumnModel().getColumn(5).setPreferredWidth(180);
+            table.getColumnModel().getColumn(8).setCellRenderer(new StatusCellRenderer());
+            rightAlign(table, 6, 7);
             onSelect();
         }
 
@@ -281,8 +282,11 @@ public final class DichVuNhanSuPanel extends BasePanel {
                 data = list;
                 model.setRowCount(0);
                 for (NhanVien n : list) {
+                    String cn = n.getRole() == Role.KY_THUAT_VIEN
+                            ? (n.getChuyenNganh() == null || n.getChuyenNganh().isBlank() ? "Tổng hợp" : n.getChuyenNganh())
+                            : "—";
                     model.addRow(new Object[]{n.getMaNV(), n.getHoTen(), n.getRole() == null ? "?" : n.getRole().displayName(),
-                            n.getSoDienThoai(), n.getEmail(), String.format(Locale.ROOT, "%.2f", n.getHeSoLuong()).replace('.', ','),
+                            cn, n.getSoDienThoai(), n.getEmail(), String.format(Locale.ROOT, "%.2f", n.getHeSoLuong()).replace('.', ','),
                             Fmt.money(n.getLuongCoBan()), n.isDangLam() ? "Hoạt động" : TT_NGHI});
                 }
                 filled();
@@ -315,12 +319,29 @@ public final class DichVuNhanSuPanel extends BasePanel {
                 }
             });
             if (old != null && old.getRole() != null) vaiTro.setSelectedItem(old.getRole());
+
+            JComboBox<String> chuyenNganh = new JComboBox<>(new String[]{
+                    "", "Bảo dưỡng & Phanh", "Động cơ & Gầm", "Điện - Điều hòa", "Hệ thống treo & Lái", "Đồng sơn & Chăm sóc"
+            });
+            chuyenNganh.setEditable(true);
+            if (old != null && old.getChuyenNganh() != null) {
+                chuyenNganh.setSelectedItem(old.getChuyenNganh());
+            }
+            Runnable syncSpecEnabled = () -> {
+                boolean isKtv = vaiTro.getSelectedItem() == Role.KY_THUAT_VIEN;
+                chuyenNganh.setEnabled(isKtv);
+                if (!isKtv) chuyenNganh.setSelectedItem("");
+            };
+            vaiTro.addActionListener(e -> syncSpecEnabled.run());
+            syncSpecEnabled.run();
+
             JTextField heSo = new JTextField(old == null ? "2,0" : String.format(Locale.ROOT, "%.2f", old.getHeSoLuong()).replace('.', ','), 26);
             JTextField luong = new JTextField(old == null ? "" : String.valueOf(old.getLuongCoBan()), 26);
 
             FormDialog.Form f = new FormDialog.Form()
                     .add("Họ tên *", ten).add("Số điện thoại *", sdt).add("Email *", email).add("Địa chỉ *", diaChi)
-                    .add("Vai trò *", vaiTro).add("Hệ số lương * (1,0 – 5,0)", heSo).add("Lương cơ bản (₫) *", luong);
+                    .add("Vai trò *", vaiTro).add("Chuyên ngành (KTV)", chuyenNganh)
+                    .add("Hệ số lương * (1,0 – 5,0)", heSo).add("Lương cơ bản (₫) *", luong);
             if (old == null) f.note("Sau khi thêm, vào tab <b>Tài khoản</b> để cấp tên đăng nhập và mật khẩu cho nhân viên.");
             Double[] heSoHolder = new Double[1];
             Long[] luongHolder = new Long[1];
@@ -333,11 +354,13 @@ public final class DichVuNhanSuPanel extends BasePanel {
             });
             if (!ok) return;
             Role r = (Role) vaiTro.getSelectedItem();
+            Object specObj = chuyenNganh.getEditor().getItem();
+            String spec = specObj != null ? specObj.toString().trim() : "";
             Async.run(this, () -> {
                 if (old == null) return "Đã thêm nhân viên " + nsService.themNhanVien(ten.getText(), sdt.getText(), email.getText(),
-                        diaChi.getText(), r, heSoHolder[0], luongHolder[0]) + ".";
+                        diaChi.getText(), r, spec, heSoHolder[0], luongHolder[0]) + ".";
                 nsService.suaNhanVien(old.getMaNV(), ten.getText(), sdt.getText(), email.getText(), diaChi.getText(), r,
-                        heSoHolder[0], luongHolder[0]);
+                        spec, heSoHolder[0], luongHolder[0]);
                 return "Đã cập nhật nhân viên " + old.getMaNV() + ".";
             }, msg -> { Msg.info(this, msg); reload(); taiKhoanTab.reload(); });
         }
@@ -399,17 +422,24 @@ public final class DichVuNhanSuPanel extends BasePanel {
                     }
                 });
                 JTextField user = new JTextField(22);
+                user.setEditable(false);
+                NhanVien initNv = (NhanVien) nv.getSelectedItem();
+                if (initNv != null) user.setText(initNv.getMaNV());
+                nv.addActionListener(ev -> {
+                    NhanVien sel = (NhanVien) nv.getSelectedItem();
+                    user.setText(sel != null ? sel.getMaNV() : "");
+                });
                 JPasswordField p1 = new JPasswordField(22), p2 = new JPasswordField(22);
-                FormDialog.Form f = new FormDialog.Form().add("Nhân viên *", nv).add("Tên đăng nhập *", user)
+                FormDialog.Form f = new FormDialog.Form().add("Nhân viên *", nv).add("Tên đăng nhập (Mã NV)", user)
                         .add("Mật khẩu * (≥ 8 ký tự)", p1).add("Nhập lại mật khẩu *", p2)
-                        .note("Tên đăng nhập 5–50 ký tự, chỉ gồm chữ không dấu, số, dấu chấm, gạch dưới. Mật khẩu được lưu dưới dạng mã hóa PBKDF2.");
+                        .note("Tên đăng nhập được cố định bằng Mã nhân viên. Mật khẩu được lưu dưới dạng mã hóa PBKDF2.");
                 if (!FormDialog.show(this, "Cấp tài khoản", f, () -> null)) return;
                 NhanVien chon = (NhanVien) nv.getSelectedItem();
                 String m1 = new String(p1.getPassword()), m2 = new String(p2.getPassword());
                 Async.run(this, () -> {
-                    nsService.capTaiKhoan(chon.getMaNV(), user.getText(), m1, m2);
+                    nsService.capTaiKhoan(chon.getMaNV(), chon.getMaNV(), m1, m2);
                     return null;
-                }, x -> { Msg.info(this, "Đã cấp tài khoản cho " + chon.getHoTen() + "."); reload(); });
+                }, x -> { Msg.info(this, "Đã cấp tài khoản (" + chon.getMaNV() + ") cho " + chon.getHoTen() + "."); reload(); });
             });
         }
 

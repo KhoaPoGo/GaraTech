@@ -5,12 +5,16 @@ import bus.PhieuTiepNhanSuaChuaBus.CapNhatThongTinInput;
 import com.formdev.flatlaf.FlatClientProperties;
 import dao.DichVuDao;
 import dao.NhanVienDao;
+import dao.NhanVienDao.KtvWithLoad;
 import dao.PhieuTiepNhanSuaChuaDao;
+import dao.PhuTungDao;
 import entity.ChiTietDichVu;
+import entity.ChiTietLinhKien;
 import entity.DichVu;
 import entity.KhachHang;
 import entity.NhanVien;
 import entity.PhieuTiepNhanSuaChua;
+import entity.PhuTung;
 import entity.Xe;
 import gui.component.Msg;
 import gui.component.Theme;
@@ -21,11 +25,13 @@ import util.RoundedPanel;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
@@ -38,6 +44,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -85,12 +92,14 @@ public final class SuaPhieuModalDialog extends JDialog {
 
     // Dịch vụ thi công
     private final JComboBox<String> cboDichVu = new JComboBox<>();
+    private final JComboBox<String> cboKtvDichVu = new JComboBox<>();
     private final JSpinner spnSoLuongDV = new JSpinner(new SpinnerNumberModel(1, 1, 100, 1));
     private final JTextField txtGhiChuDV = new JTextField();
     private final JButton btnThemDV = UI.primaryButton("+ Thêm dịch vụ");
     private final JButton btnBoDV = UI.dangerButton("Bỏ chọn");
+    private final JButton btnGanKtvDV = UI.secondaryButton("Phân công KTV cho DV chọn");
     private final DefaultTableModel modelDichVu = new DefaultTableModel(
-            new String[]{"STT", "Mã DV", "Tên dịch vụ", "Đơn vị tính", "Số lượng", "Đơn giá", "Thành tiền", "Ghi chú"}, 0
+            new String[]{"STT", "Mã DV", "Tên dịch vụ", "KTV phụ trách", "Trạng thái", "SL", "Đơn giá", "Thành tiền", "Ghi chú"}, 0
     ) {
         @Override
         public boolean isCellEditable(int r, int c) { return false; }
@@ -98,13 +107,30 @@ public final class SuaPhieuModalDialog extends JDialog {
     private final JTable tblDichVu = UI.table(modelDichVu);
     private final JLabel lblTongTienDichVu = UI.label("Tổng tiền dịch vụ tạm tính: 0 đ", Font.BOLD, 13, Theme.NAVY);
 
+    // Linh kiện / Phụ tùng trên phiếu
+    private final JComboBox<String> cboPhuTung = new JComboBox<>();
+    private final JSpinner spnSoLuongLK = new JSpinner(new SpinnerNumberModel(1, 1, 100, 1));
+    private final JTextField txtGhiChuLK = new JTextField();
+    private final JButton btnThemLK = UI.primaryButton("+ Thêm phụ tùng");
+    private final JButton btnBoLK = UI.dangerButton("Bỏ chọn");
+    private final DefaultTableModel modelLinhKien = new DefaultTableModel(
+            new String[]{"STT", "Mã PT", "Tên phụ tùng", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền", "Ghi chú"}, 0
+    ) {
+        @Override
+        public boolean isCellEditable(int r, int c) { return false; }
+    };
+    private final JTable tblLinhKien = UI.table(modelLinhKien);
+    private final JLabel lblTongTienLinhKien = UI.label("Tổng tiền phụ tùng: 0 đ", Font.BOLD, 13, Theme.NAVY);
+    private final JLabel lblTongChiPhi = UI.label("Tổng chi phí tạm tính (DV + PT): 0 đ", Font.BOLD, 14, Theme.INFO);
+
     // Footer actions
     private final JLabel lblStatusMsg = UI.muted("Đang chỉnh sửa phiếu tiếp nhận. Nhấn 'Lưu thay đổi' để hoàn tất.");
     private final JButton btnCancel = UI.secondaryButton("Hủy bỏ");
     private final JButton btnSave = UI.primaryButton("Lưu thay đổi");
 
-    private final List<NhanVien> listKtv = new ArrayList<>();
+    private final List<KtvWithLoad> listKtv = new ArrayList<>();
     private final List<DichVu> listAvailableServices = new ArrayList<>();
+    private final List<PhuTung> listAvailableParts = new ArrayList<>();
     private boolean thanhCong = false;
 
     public SuaPhieuModalDialog(Window owner, PhieuTiepNhanSuaChua phieu, Runnable onSavedCallback) {
@@ -123,6 +149,7 @@ public final class SuaPhieuModalDialog extends JDialog {
         buildUI();
         loadTechnicians();
         loadAvailableServices();
+        loadAvailableParts();
         fillData();
         initEvents();
 
@@ -143,7 +170,7 @@ public final class SuaPhieuModalDialog extends JDialog {
         JPanel pHead = new JPanel(new BorderLayout());
         pHead.setOpaque(false);
         pHead.add(UI.h1("Chỉnh sửa phiếu tiếp nhận – sửa chữa"), BorderLayout.NORTH);
-        pHead.add(UI.muted("Cập nhật kỹ thuật viên phụ trách, số km, nhiên liệu, yêu cầu và danh mục dịch vụ."), BorderLayout.SOUTH);
+        pHead.add(UI.muted("Cập nhật kỹ thuật viên phụ trách, số km, nhiên liệu, yêu cầu, dịch vụ và phụ tùng."), BorderLayout.SOUTH);
         root.add(pHead, BorderLayout.NORTH);
 
         // Body with ScrollPane
@@ -156,6 +183,8 @@ public final class SuaPhieuModalDialog extends JDialog {
         pBody.add(buildCardReceptionInfo());
         pBody.add(Box.createVerticalStrut(10));
         pBody.add(buildCardServices());
+        pBody.add(Box.createVerticalStrut(10));
+        pBody.add(buildCardParts());
 
         JScrollPane scroll = new JScrollPane(pBody);
         scroll.setBorder(null);
@@ -271,14 +300,9 @@ public final class SuaPhieuModalDialog extends JDialog {
         pContent.add(row1);
         pContent.add(Box.createVerticalStrut(10));
 
-        // Hàng 2: KTV chính | ODO | Mức nhiên liệu | Hẹn trả xe
-        JPanel row2 = new JPanel(new GridLayout(1, 4, 14, 0));
+        // Hàng 2: ODO | Mức nhiên liệu (bỏ KTV chính và Dự kiến hẹn trả xe)
+        JPanel row2 = new JPanel(new GridLayout(1, 2, 14, 0));
         row2.setOpaque(false);
-
-        cboTechnician.setFont(Theme.font(Font.PLAIN, 13));
-        cboTechnician.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
-        cboTechnician.setPreferredSize(new Dimension(0, 36));
-        row2.add(wrapField("Kỹ thuật viên chính phụ trách", cboTechnician));
 
         txtOdo.setFont(Theme.font(Font.PLAIN, 13));
         txtOdo.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Nhập số km");
@@ -290,12 +314,6 @@ public final class SuaPhieuModalDialog extends JDialog {
         cboFuel.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
         cboFuel.setPreferredSize(new Dimension(0, 36));
         row2.add(wrapField("Mức nhiên liệu hiện tại *", cboFuel));
-
-        txtHenTra.setFont(Theme.font(Font.PLAIN, 13));
-        txtHenTra.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "dd/MM/yyyy HH:mm");
-        txtHenTra.putClientProperty(FlatClientProperties.STYLE, "arc:10; margin:4,8,4,8; borderColor:#D5DBE5");
-        txtHenTra.setPreferredSize(new Dimension(0, 36));
-        row2.add(wrapField("Dự kiến hẹn trả xe", txtHenTra));
         pContent.add(row2);
         pContent.add(Box.createVerticalStrut(10));
 
@@ -338,10 +356,16 @@ public final class SuaPhieuModalDialog extends JDialog {
         card.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         card.setAlignmentX(LEFT_ALIGNMENT);
 
-        card.add(UI.h2("Dịch vụ thi công"), BorderLayout.NORTH);
+        JPanel pHead = new JPanel(new BorderLayout(0, 8));
+        pHead.setOpaque(false);
+        pHead.add(UI.h2("Dịch vụ thi công (Phân công KTV cho từng dịch vụ)"), BorderLayout.NORTH);
 
-        JPanel pTop = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        pTop.setOpaque(false);
+        JPanel pControls = new JPanel();
+        pControls.setOpaque(false);
+        pControls.setLayout(new BoxLayout(pControls, BoxLayout.Y_AXIS));
+
+        JPanel pRow1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        pRow1.setOpaque(false);
 
         cboDichVu.setFont(Theme.font(Font.PLAIN, 13));
         cboDichVu.setPreferredSize(new Dimension(320, 36));
@@ -359,36 +383,52 @@ public final class SuaPhieuModalDialog extends JDialog {
         btnThemDV.setPreferredSize(new Dimension(135, 36));
         btnBoDV.setPreferredSize(new Dimension(100, 36));
 
-        pTop.add(UI.label("Dịch vụ:", Font.BOLD, 12, Theme.TEXT));
-        pTop.add(cboDichVu);
-        pTop.add(UI.label("SL:", Font.BOLD, 12, Theme.TEXT));
-        pTop.add(spnSoLuongDV);
-        pTop.add(txtGhiChuDV);
-        pTop.add(btnThemDV);
-        pTop.add(btnBoDV);
+        pRow1.add(UI.label("Dịch vụ:", Font.BOLD, 12, Theme.TEXT));
+        pRow1.add(cboDichVu);
+        pRow1.add(UI.label("SL:", Font.BOLD, 12, Theme.TEXT));
+        pRow1.add(spnSoLuongDV);
+        pRow1.add(txtGhiChuDV);
+        pRow1.add(btnThemDV);
+        pRow1.add(btnBoDV);
 
-        card.add(pTop, BorderLayout.NORTH);
+        JPanel pRow2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        pRow2.setOpaque(false);
+        cboKtvDichVu.setFont(Theme.font(Font.PLAIN, 13));
+        cboKtvDichVu.setPreferredSize(new Dimension(520, 34));
+        cboKtvDichVu.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
+        btnGanKtvDV.setPreferredSize(new Dimension(215, 34));
+        pRow2.add(UI.label("KTV làm dịch vụ:", Font.BOLD, 12, Theme.MUTED));
+        pRow2.add(cboKtvDichVu);
+        pRow2.add(btnGanKtvDV);
+
+        pControls.add(pRow1);
+        pControls.add(Box.createVerticalStrut(6));
+        pControls.add(pRow2);
+        pHead.add(pControls, BorderLayout.CENTER);
+        card.add(pHead, BorderLayout.NORTH);
 
         // Table
         tblDichVu.setRowHeight(30);
-        tblDichVu.getColumnModel().getColumn(0).setPreferredWidth(45);
-        tblDichVu.getColumnModel().getColumn(1).setPreferredWidth(85);
-        tblDichVu.getColumnModel().getColumn(2).setPreferredWidth(260);
-        tblDichVu.getColumnModel().getColumn(3).setPreferredWidth(80);
-        tblDichVu.getColumnModel().getColumn(4).setPreferredWidth(65);
-        tblDichVu.getColumnModel().getColumn(5).setPreferredWidth(100);
-        tblDichVu.getColumnModel().getColumn(6).setPreferredWidth(110);
-        tblDichVu.getColumnModel().getColumn(7).setPreferredWidth(150);
+        tblDichVu.getColumnModel().getColumn(0).setPreferredWidth(40);
+        tblDichVu.getColumnModel().getColumn(1).setPreferredWidth(70);
+        tblDichVu.getColumnModel().getColumn(2).setPreferredWidth(210);
+        tblDichVu.getColumnModel().getColumn(3).setPreferredWidth(145);
+        tblDichVu.getColumnModel().getColumn(4).setPreferredWidth(105);
+        tblDichVu.getColumnModel().getColumn(5).setPreferredWidth(45);
+        tblDichVu.getColumnModel().getColumn(6).setPreferredWidth(90);
+        tblDichVu.getColumnModel().getColumn(7).setPreferredWidth(100);
+        tblDichVu.getColumnModel().getColumn(8).setPreferredWidth(135);
 
         DefaultTableCellRenderer centerRender = new DefaultTableCellRenderer();
         centerRender.setHorizontalAlignment(SwingConstants.CENTER);
         tblDichVu.getColumnModel().getColumn(0).setCellRenderer(centerRender);
         tblDichVu.getColumnModel().getColumn(4).setCellRenderer(centerRender);
+        tblDichVu.getColumnModel().getColumn(5).setCellRenderer(centerRender);
 
         DefaultTableCellRenderer rightRender = new DefaultTableCellRenderer();
         rightRender.setHorizontalAlignment(SwingConstants.RIGHT);
-        tblDichVu.getColumnModel().getColumn(5).setCellRenderer(rightRender);
         tblDichVu.getColumnModel().getColumn(6).setCellRenderer(rightRender);
+        tblDichVu.getColumnModel().getColumn(7).setCellRenderer(rightRender);
 
         JScrollPane sp = new JScrollPane(tblDichVu);
         sp.setPreferredSize(new Dimension(0, 130));
@@ -398,6 +438,81 @@ public final class SuaPhieuModalDialog extends JDialog {
         JPanel pBot = new JPanel(new BorderLayout());
         pBot.setOpaque(false);
         pBot.add(lblTongTienDichVu, BorderLayout.EAST);
+        card.add(pBot, BorderLayout.SOUTH);
+
+        return card;
+    }
+
+    private JPanel buildCardParts() {
+        RoundedPanel card = new RoundedPanel(14, Theme.CARD);
+        card.setLayout(new BorderLayout(0, 8));
+        card.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+        card.setAlignmentX(LEFT_ALIGNMENT);
+
+        JPanel pHead = new JPanel(new BorderLayout(0, 8));
+        pHead.setOpaque(false);
+        pHead.add(UI.h2("Phụ tùng / Linh kiện trên phiếu"), BorderLayout.NORTH);
+
+        JPanel pTop = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        pTop.setOpaque(false);
+
+        cboPhuTung.setFont(Theme.font(Font.PLAIN, 13));
+        cboPhuTung.setPreferredSize(new Dimension(320, 36));
+        cboPhuTung.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
+
+        spnSoLuongLK.setFont(Theme.font(Font.PLAIN, 13));
+        spnSoLuongLK.setPreferredSize(new Dimension(65, 36));
+        spnSoLuongLK.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
+
+        txtGhiChuLK.setFont(Theme.font(Font.PLAIN, 13));
+        txtGhiChuLK.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Ghi chú phụ tùng...");
+        txtGhiChuLK.putClientProperty(FlatClientProperties.STYLE, "arc:10; margin:4,8,4,8; borderColor:#D5DBE5");
+        txtGhiChuLK.setPreferredSize(new Dimension(200, 36));
+
+        btnThemLK.setPreferredSize(new Dimension(145, 36));
+        btnBoLK.setPreferredSize(new Dimension(100, 36));
+
+        pTop.add(UI.label("Phụ tùng:", Font.BOLD, 12, Theme.TEXT));
+        pTop.add(cboPhuTung);
+        pTop.add(UI.label("SL:", Font.BOLD, 12, Theme.TEXT));
+        pTop.add(spnSoLuongLK);
+        pTop.add(txtGhiChuLK);
+        pTop.add(btnThemLK);
+        pTop.add(btnBoLK);
+
+        pHead.add(pTop, BorderLayout.CENTER);
+        card.add(pHead, BorderLayout.NORTH);
+
+        tblLinhKien.setRowHeight(30);
+        tblLinhKien.getColumnModel().getColumn(0).setPreferredWidth(45);
+        tblLinhKien.getColumnModel().getColumn(1).setPreferredWidth(85);
+        tblLinhKien.getColumnModel().getColumn(2).setPreferredWidth(250);
+        tblLinhKien.getColumnModel().getColumn(3).setPreferredWidth(65);
+        tblLinhKien.getColumnModel().getColumn(4).setPreferredWidth(65);
+        tblLinhKien.getColumnModel().getColumn(5).setPreferredWidth(100);
+        tblLinhKien.getColumnModel().getColumn(6).setPreferredWidth(110);
+        tblLinhKien.getColumnModel().getColumn(7).setPreferredWidth(150);
+
+        DefaultTableCellRenderer centerRender = new DefaultTableCellRenderer();
+        centerRender.setHorizontalAlignment(SwingConstants.CENTER);
+        tblLinhKien.getColumnModel().getColumn(0).setCellRenderer(centerRender);
+        tblLinhKien.getColumnModel().getColumn(3).setCellRenderer(centerRender);
+        tblLinhKien.getColumnModel().getColumn(4).setCellRenderer(centerRender);
+
+        DefaultTableCellRenderer rightRender = new DefaultTableCellRenderer();
+        rightRender.setHorizontalAlignment(SwingConstants.RIGHT);
+        tblLinhKien.getColumnModel().getColumn(5).setCellRenderer(rightRender);
+        tblLinhKien.getColumnModel().getColumn(6).setCellRenderer(rightRender);
+
+        JScrollPane sp = new JScrollPane(tblLinhKien);
+        sp.setPreferredSize(new Dimension(0, 120));
+        sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1));
+        card.add(sp, BorderLayout.CENTER);
+
+        JPanel pBot = new JPanel(new BorderLayout());
+        pBot.setOpaque(false);
+        pBot.add(lblTongTienLinhKien, BorderLayout.WEST);
+        pBot.add(lblTongChiPhi, BorderLayout.EAST);
         card.add(pBot, BorderLayout.SOUTH);
 
         return card;
@@ -415,12 +530,34 @@ public final class SuaPhieuModalDialog extends JDialog {
     private void loadTechnicians() {
         cboTechnician.removeAllItems();
         cboTechnician.addItem("-- Chưa phân công --");
+        cboKtvDichVu.removeAllItems();
+        cboKtvDichVu.addItem("-- Mặc định theo KTV chính --");
         try {
             listKtv.clear();
-            listKtv.addAll(new NhanVienDao().findKyThuatVien());
-            for (NhanVien ktv : listKtv) {
-                cboTechnician.addItem(ktv.getMaNV() + " - " + ktv.getHoTen());
+            listKtv.addAll(new NhanVienDao().findKyThuatVienKemTai());
+            for (KtvWithLoad item : listKtv) {
+                String txt = item.formatComboText();
+                cboTechnician.addItem(txt);
+                cboKtvDichVu.addItem(txt);
             }
+            DefaultListCellRenderer ktvRenderer = new DefaultListCellRenderer() {
+                @Override
+                public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                              boolean isSelected, boolean cellHasFocus) {
+                    JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                    if (!isSelected && value != null) {
+                        String text = value.toString();
+                        if (text.contains("Rảnh - 0 xe")) {
+                            lbl.setForeground(Theme.SUCCESS);
+                        } else if (text.contains("Đang xử lý")) {
+                            lbl.setForeground(Theme.TEXT);
+                        }
+                    }
+                    return lbl;
+                }
+            };
+            cboTechnician.setRenderer(ktvRenderer);
+            cboKtvDichVu.setRenderer(ktvRenderer);
         } catch (Exception ex) {
             ex.printStackTrace();
         }
@@ -434,6 +571,21 @@ public final class SuaPhieuModalDialog extends JDialog {
             listAvailableServices.addAll(new DichVuDao().findActive());
             for (DichVu dv : listAvailableServices) {
                 cboDichVu.addItem(dv.getMaDichVu() + " - " + dv.getTenDichVu() + " (" + Fmt.money(dv.getTienCong()) + ")");
+            }
+        } catch (Exception ex) {
+            ex.printStackTrace();
+        }
+    }
+
+    private void loadAvailableParts() {
+        cboPhuTung.removeAllItems();
+        cboPhuTung.addItem("-- Chọn phụ tùng thêm vào --");
+        try {
+            listAvailableParts.clear();
+            listAvailableParts.addAll(new PhuTungDao().findAll());
+            for (PhuTung pt : listAvailableParts) {
+                cboPhuTung.addItem(pt.getMaPhuTung() + " - " + pt.getTenPhuTung()
+                        + " (" + Fmt.money(pt.getDonGiaBan()) + " · Tồn: " + pt.getSoLuongTon() + ")");
             }
         } catch (Exception ex) {
             ex.printStackTrace();
@@ -475,14 +627,14 @@ public final class SuaPhieuModalDialog extends JDialog {
         if (phieu.getNhanVienKyThuat() != null) {
             String ma = phieu.getNhanVienKyThuat().getMaNV();
             for (int i = 0; i < listKtv.size(); i++) {
-                if (listKtv.get(i).getMaNV().equalsIgnoreCase(ma)) {
+                if (listKtv.get(i).nhanVien().getMaNV().equalsIgnoreCase(ma)) {
                     cboTechnician.setSelectedIndex(i + 1);
                     break;
                 }
             }
         }
 
-        txtOdo.setText(String.format("%.0f", phieu.getSoKmTiepNhan()));
+        txtOdo.setText(String.format(java.util.Locale.ROOT, "%.0f", phieu.getSoKmTiepNhan()));
 
         float f = phieu.getMucNhienLieu();
         if (f <= 0.05f) cboFuel.setSelectedIndex(0);
@@ -510,19 +662,24 @@ public final class SuaPhieuModalDialog extends JDialog {
         }
 
         modelDichVu.setRowCount(0);
-        double tong = 0;
-        int stt = 1;
+        double tongDv = 0;
+        int sttDv = 1;
         List<ChiTietDichVu> dsDv = phieu != null ? phieu.getChiTietDichVu() : null;
         if (dsDv != null) {
             for (ChiTietDichVu ct : dsDv) {
                 DichVu dv = ct.getDichVu();
                 double thanhTien = ct.getThanhTien();
-                tong += thanhTien;
+                tongDv += thanhTien;
+                String tenKtv = ct.getNhanVienKyThuat() != null && ct.getNhanVienKyThuat().getHoTen() != null
+                        ? ct.getNhanVienKyThuat().getHoTen()
+                        : (phieu.getNhanVienKyThuat() != null && phieu.getNhanVienKyThuat().getHoTen() != null
+                        ? phieu.getNhanVienKyThuat().getHoTen() : "Chưa phân công");
                 modelDichVu.addRow(new Object[]{
-                        stt++,
+                        sttDv++,
                         dv != null ? dv.getMaDichVu() : "",
                         dv != null ? dv.getTenDichVu() : "",
-                        "Lần",
+                        tenKtv,
+                        ct.getTrangThaiHienThi(),
                         ct.getSoLuong(),
                         Fmt.money(ct.getDonGiaThucHien()),
                         Fmt.money(thanhTien),
@@ -530,7 +687,31 @@ public final class SuaPhieuModalDialog extends JDialog {
                 });
             }
         }
-        lblTongTienDichVu.setText("Tổng tiền dịch vụ tạm tính: " + Fmt.money(tong));
+        lblTongTienDichVu.setText("Tổng tiền dịch vụ tạm tính: " + Fmt.money(tongDv));
+
+        modelLinhKien.setRowCount(0);
+        double tongLk = 0;
+        int sttLk = 1;
+        List<ChiTietLinhKien> dsLk = phieu != null ? phieu.getChiTietLinhKien() : null;
+        if (dsLk != null) {
+            for (ChiTietLinhKien ct : dsLk) {
+                PhuTung pt = ct.getPhuTung();
+                double thanhTien = ct.getThanhTien();
+                tongLk += thanhTien;
+                modelLinhKien.addRow(new Object[]{
+                        sttLk++,
+                        pt != null ? pt.getMaPhuTung() : "",
+                        pt != null ? pt.getTenPhuTung() : "",
+                        pt != null && pt.getDonViTinh() != null ? pt.getDonViTinh() : "",
+                        ct.getSoLuong(),
+                        Fmt.money(ct.getDonGiaXuat()),
+                        Fmt.money(thanhTien),
+                        ct.getGhiChu() != null ? ct.getGhiChu() : ""
+                });
+            }
+        }
+        lblTongTienLinhKien.setText("Tổng tiền phụ tùng: " + Fmt.money(tongLk));
+        lblTongChiPhi.setText("Tổng chi phí tạm tính (DV + PT): " + Fmt.money(tongDv + tongLk));
     }
 
     private void handleAddService() {
@@ -543,13 +724,44 @@ public final class SuaPhieuModalDialog extends JDialog {
         DichVu dv = listAvailableServices.get(idx - 1);
         int sl = (int) spnSoLuongDV.getValue();
         String note = txtGhiChuDV.getText().trim();
+        String maKtvDv = null;
+        int ktvDvIdx = cboKtvDichVu.getSelectedIndex();
+        if (ktvDvIdx > 0 && ktvDvIdx - 1 < listKtv.size()) {
+            maKtvDv = listKtv.get(ktvDvIdx - 1).nhanVien().getMaNV();
+        }
 
         try {
-            phieuBus.themDichVu(phieu.getMaPhieu(), dv.getMaDichVu(), sl, note.isEmpty() ? null : note);
+            phieuBus.themDichVu(phieu.getMaPhieu(), dv.getMaDichVu(), sl, note.isEmpty() ? null : note, maKtvDv);
             Msg.info(this, "Đã thêm dịch vụ '" + dv.getTenDichVu() + "' vào phiếu.");
             cboDichVu.setSelectedIndex(0);
+            cboKtvDichVu.setSelectedIndex(0);
             txtGhiChuDV.setText("");
             spnSoLuongDV.setValue(1);
+            loadTechnicians();
+            reloadServicesTable();
+            if (onSavedCallback != null) onSavedCallback.run();
+        } catch (Exception ex) {
+            Msg.error(this, ex.getMessage());
+        }
+    }
+
+    private void handleAssignServiceKtv() {
+        int row = tblDichVu.getSelectedRow();
+        if (row < 0 || phieu == null || phieu.getChiTietDichVu() == null || row >= phieu.getChiTietDichVu().size()) {
+            Msg.error(this, "Vui lòng chọn 1 dòng dịch vụ trên bảng để phân công KTV.");
+            return;
+        }
+        int ktvIdx = cboKtvDichVu.getSelectedIndex();
+        if (ktvIdx <= 0 || ktvIdx - 1 >= listKtv.size()) {
+            Msg.error(this, "Vui lòng chọn Kỹ thuật viên ở ô 'KTV làm dịch vụ'.");
+            return;
+        }
+        ChiTietDichVu ct = phieu.getChiTietDichVu().get(row);
+        NhanVien ktv = listKtv.get(ktvIdx - 1).nhanVien();
+        try {
+            phieuBus.phanCongKtvChoDichVu(phieu.getMaPhieu(), ct.getDichVu().getMaDichVu(), ktv.getMaNV());
+            Msg.info(this, "Đã phân công KTV " + ktv.getHoTen() + " phụ trách dịch vụ '" + ct.getDichVu().getTenDichVu() + "'.");
+            loadTechnicians();
             reloadServicesTable();
             if (onSavedCallback != null) onSavedCallback.run();
         } catch (Exception ex) {
@@ -579,6 +791,61 @@ public final class SuaPhieuModalDialog extends JDialog {
         }
     }
 
+    private void handleAddPart() {
+        int idx = cboPhuTung.getSelectedIndex();
+        if (idx <= 0 || idx - 1 >= listAvailableParts.size()) {
+            Msg.error(this, "Vui lòng chọn phụ tùng từ danh mục.");
+            return;
+        }
+
+        PhuTung pt = listAvailableParts.get(idx - 1);
+        int sl = (int) spnSoLuongLK.getValue();
+        String note = txtGhiChuLK.getText().trim();
+
+        if (sl > pt.getSoLuongTon()) {
+            Msg.error(this, "Số lượng yêu cầu (" + sl + ") vượt tồn kho hiện tại (" + pt.getSoLuongTon() + ").");
+            return;
+        }
+
+        try {
+            phieuBus.themLinhKien(phieu.getMaPhieu(), pt.getMaPhuTung(), sl, note.isEmpty() ? null : note);
+            Msg.info(this, "Đã thêm phụ tùng '" + pt.getTenPhuTung() + "' vào phiếu.");
+            loadAvailableParts();
+            cboPhuTung.setSelectedIndex(0);
+            txtGhiChuLK.setText("");
+            spnSoLuongLK.setValue(1);
+            reloadServicesTable();
+            if (onSavedCallback != null) onSavedCallback.run();
+        } catch (Exception ex) {
+            Msg.error(this, ex.getMessage());
+        }
+    }
+
+    private void handleRemovePart() {
+        int row = tblLinhKien.getSelectedRow();
+        if (row < 0 || phieu == null || phieu.getChiTietLinhKien() == null || row >= phieu.getChiTietLinhKien().size()) {
+            Msg.error(this, "Vui lòng chọn dòng phụ tùng cần bỏ.");
+            return;
+        }
+
+        ChiTietLinhKien ct = phieu.getChiTietLinhKien().get(row);
+        String tenPt = ct.getPhuTung() != null ? ct.getPhuTung().getTenPhuTung() : "";
+        String maPt = ct.getPhuTung() != null ? ct.getPhuTung().getMaPhuTung() : "";
+        if (!Msg.confirm(this, "Bỏ phụ tùng '" + tenPt + "' khỏi phiếu? Số lượng tồn kho sẽ được hoàn lại.")) {
+            return;
+        }
+
+        try {
+            phieuBus.xoaLinhKien(phieu.getMaPhieu(), maPt);
+            Msg.info(this, "Đã bỏ phụ tùng khỏi phiếu.");
+            loadAvailableParts();
+            reloadServicesTable();
+            if (onSavedCallback != null) onSavedCallback.run();
+        } catch (Exception ex) {
+            Msg.error(this, ex.getMessage());
+        }
+    }
+
     private void handleSave() {
         String odoStr = txtOdo.getText().trim();
         if (odoStr.isEmpty()) {
@@ -587,7 +854,11 @@ public final class SuaPhieuModalDialog extends JDialog {
         }
         float odo;
         try {
-            odo = Float.parseFloat(odoStr.replace(",", "").replace(".", ""));
+            String normalizedOdo = odoStr.replace(",", "");
+            if (normalizedOdo.matches("\\d{1,3}(\\.\\d{3})+")) {
+                normalizedOdo = normalizedOdo.replace(".", "");
+            }
+            odo = Float.parseFloat(normalizedOdo);
             if (odo < 0) throw new NumberFormatException();
         } catch (NumberFormatException ex) {
             Msg.error(this, "Số km tiếp nhận phải là số dương hợp lệ.");
@@ -612,22 +883,8 @@ public final class SuaPhieuModalDialog extends JDialog {
             default -> 0.5f;
         };
 
-        String maKtv = null;
-        int ktvIdx = cboTechnician.getSelectedIndex();
-        if (ktvIdx > 0 && ktvIdx - 1 < listKtv.size()) {
-            maKtv = listKtv.get(ktvIdx - 1).getMaNV();
-        }
-
-        LocalDateTime henTra = null;
-        String henTraStr = txtHenTra.getText().trim();
-        if (!henTraStr.isEmpty()) {
-            try {
-                henTra = LocalDateTime.parse(henTraStr, DT_FMT);
-            } catch (Exception ex) {
-                Msg.error(this, "Định dạng thời gian hẹn trả không hợp lệ (dd/MM/yyyy HH:mm).");
-                return;
-            }
-        }
+        String maKtv = phieu.getNhanVienKyThuat() != null ? phieu.getNhanVienKyThuat().getMaNV() : null;
+        LocalDateTime henTra = phieu.getThoiGianHenTra();
 
         CapNhatThongTinInput input = new CapNhatThongTinInput(
                 phieu.getMaPhieu(),
@@ -659,5 +916,8 @@ public final class SuaPhieuModalDialog extends JDialog {
         btnSave.addActionListener(e -> handleSave());
         btnThemDV.addActionListener(e -> handleAddService());
         btnBoDV.addActionListener(e -> handleRemoveService());
+        btnGanKtvDV.addActionListener(e -> handleAssignServiceKtv());
+        btnThemLK.addActionListener(e -> handleAddPart());
+        btnBoLK.addActionListener(e -> handleRemovePart());
     }
 }

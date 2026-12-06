@@ -34,7 +34,7 @@ public class PhieuTiepNhanSuaChua {
     private LocalDateTime thoiGianBatDau;
     private LocalDateTime thoiGianHoanThanh;
     private String ghiChuKyThuat;
-    private TrangThaiPhieu trangThai = TrangThaiPhieu.CHO_SUA;
+    private TrangThaiPhieu trangThai = TrangThaiPhieu.DANG_KIEM_TRA;
 
     private List<ChiTietDichVu> chiTietDichVu = new ArrayList<>();
     private List<ChiTietLinhKien> chiTietLinhKien = new ArrayList<>();
@@ -186,26 +186,36 @@ public class PhieuTiepNhanSuaChua {
 
     /**
      * Chuyển trạng thái phiếu có kiểm tra logic chuyển tiếp hợp lệ:
-     * CHO_SUA -> DANG_SUA <-> CHO_LINH_KIEN -> HOAN_TAT
+     * DANG_KIEM_TRA -> CHO_BAO_GIA -> CHO_SUA -> DANG_SUA <-> CHO_LINH_KIEN -> HOAN_TAT (hoặc DA_HUY)
      */
     public void setTrangThai(TrangThaiPhieu trangThaiMoi) {
         if (trangThaiMoi == null) throw new IllegalArgumentException("Trạng thái phiếu không được để trống.");
 
-        if (this.trangThai == TrangThaiPhieu.HOAN_TAT && trangThaiMoi != TrangThaiPhieu.HOAN_TAT) {
-            throw new IllegalStateException("Phiếu đã ở trạng thái HOÀN TẤT - Không thể thay đổi trạng thái nữa.");
+        if (this.trangThai != null && this.trangThai.isLocked() && this.trangThai != trangThaiMoi) {
+            throw new IllegalStateException("Phiếu đã ở trạng thái " + this.trangThai.label().toUpperCase()
+                    + " - Không thể thay đổi trạng thái nữa.");
         }
 
         if (this.trangThai != null && this.trangThai != trangThaiMoi) {
-            boolean hopLe = false;
-            switch (this.trangThai) {
-                case CHO_SUA -> hopLe = (trangThaiMoi == TrangThaiPhieu.DANG_SUA || trangThaiMoi == TrangThaiPhieu.CHO_LINH_KIEN);
-                case DANG_SUA -> hopLe = (trangThaiMoi == TrangThaiPhieu.CHO_LINH_KIEN || trangThaiMoi == TrangThaiPhieu.HOAN_TAT);
-                case CHO_LINH_KIEN -> hopLe = (trangThaiMoi == TrangThaiPhieu.DANG_SUA);
-                case HOAN_TAT -> hopLe = false;
-            }
+            boolean hopLe = switch (this.trangThai) {
+                case DANG_KIEM_TRA -> trangThaiMoi == TrangThaiPhieu.CHO_BAO_GIA
+                        || trangThaiMoi == TrangThaiPhieu.CHO_SUA
+                        || trangThaiMoi == TrangThaiPhieu.DA_HUY;
+                case CHO_BAO_GIA -> trangThaiMoi == TrangThaiPhieu.CHO_SUA
+                        || trangThaiMoi == TrangThaiPhieu.DANG_KIEM_TRA
+                        || trangThaiMoi == TrangThaiPhieu.DA_HUY;
+                case CHO_SUA -> trangThaiMoi == TrangThaiPhieu.DANG_SUA
+                        || trangThaiMoi == TrangThaiPhieu.CHO_LINH_KIEN
+                        || trangThaiMoi == TrangThaiPhieu.DA_HUY;
+                case DANG_SUA -> trangThaiMoi == TrangThaiPhieu.CHO_LINH_KIEN
+                        || trangThaiMoi == TrangThaiPhieu.HOAN_TAT;
+                case CHO_LINH_KIEN -> trangThaiMoi == TrangThaiPhieu.DANG_SUA;
+                case HOAN_TAT -> trangThaiMoi == TrangThaiPhieu.DA_THANH_TOAN;
+                case DA_THANH_TOAN, DA_HUY -> false;
+            };
             if (!hopLe) {
                 throw new IllegalArgumentException(String.format(
-                        "Không thể chuyển trạng thái từ '%s' sang '%s'. Quy trình: Chờ sửa → Đang sửa ⇄ Chờ linh kiện → Hoàn tất.",
+                        "Không thể chuyển trạng thái từ '%s' sang '%s'.",
                         this.trangThai.label(), trangThaiMoi.label()));
             }
         }
@@ -270,8 +280,9 @@ public class PhieuTiepNhanSuaChua {
     }
 
     private void kiemTraChuaHoanTat(String hanhDong) {
-        if (this.trangThai == TrangThaiPhieu.HOAN_TAT) {
-            throw new IllegalStateException("Phiếu đã HOÀN TẤT - Không được phép " + hanhDong + " để chống gian lận.");
+        if (this.trangThai != null && this.trangThai.isLocked()) {
+            throw new IllegalStateException("Phiếu đã " + this.trangThai.label().toUpperCase()
+                    + " - Không được phép " + hanhDong + " để chống gian lận.");
         }
     }
 

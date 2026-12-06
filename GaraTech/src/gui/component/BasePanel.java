@@ -13,6 +13,7 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.Rectangle;
 
 /**
@@ -45,28 +46,26 @@ public abstract class BasePanel extends JPanel implements Scrollable {
     private final Component strutBottom;
 
     protected BasePanel(String eyebrow, String title, String subtitle) {
-        setLayout(new BorderLayout(0, 20));
+        setLayout(new BorderLayout(0, 14));
         setBackground(Theme.BG);
-        setBorder(BorderFactory.createEmptyBorder(24, 28, 28, 28));
+        setBorder(BorderFactory.createEmptyBorder(18, 28, 24, 28));
 
         JPanel text = new JPanel();
         text.setOpaque(false);
         text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
 
-        boolean hasEyebrow = eyebrow != null && !eyebrow.isBlank();
-        lblEyebrow = UI.eyebrow(hasEyebrow ? eyebrow : "");
-        lblEyebrow.setVisible(hasEyebrow);
+        lblEyebrow = UI.eyebrow("");
+        lblEyebrow.setVisible(false);
 
-        lblTitle = UI.h1(title != null ? title : "");
+        lblTitle = UI.label(title != null ? title : "", Font.BOLD, 20, Theme.TEXT);
 
-        boolean hasSubtitle = subtitle != null && !subtitle.isBlank();
-        lblSubtitle = UI.muted(hasSubtitle ? subtitle : "");
-        lblSubtitle.setVisible(hasSubtitle);
+        lblSubtitle = UI.muted("");
+        lblSubtitle.setVisible(false);
 
         strutTop = Box.createVerticalStrut(4);
-        strutTop.setVisible(hasEyebrow);
+        strutTop.setVisible(false);
         strutBottom = Box.createVerticalStrut(4);
-        strutBottom.setVisible(hasSubtitle);
+        strutBottom.setVisible(false);
 
         for (JComponent c : new JComponent[]{lblEyebrow, lblTitle, lblSubtitle}) c.setAlignmentX(LEFT_ALIGNMENT);
         text.add(lblEyebrow);
@@ -87,21 +86,13 @@ public abstract class BasePanel extends JPanel implements Scrollable {
     }
 
     public void setHeader(String eyebrow, String title, String subtitle) {
-        if (eyebrow != null) {
-            boolean hasEyebrow = !eyebrow.isBlank();
-            lblEyebrow.setText(eyebrow.toUpperCase());
-            lblEyebrow.setVisible(hasEyebrow);
-            if (strutTop != null) strutTop.setVisible(hasEyebrow);
-        }
+        lblEyebrow.setVisible(false);
+        if (strutTop != null) strutTop.setVisible(false);
         if (title != null) {
             lblTitle.setText(title);
         }
-        if (subtitle != null) {
-            boolean hasSubtitle = !subtitle.isBlank();
-            lblSubtitle.setText(subtitle);
-            lblSubtitle.setVisible(hasSubtitle);
-            if (strutBottom != null) strutBottom.setVisible(hasSubtitle);
-        }
+        lblSubtitle.setVisible(false);
+        if (strutBottom != null) strutBottom.setVisible(false);
     }
 
     /** Được gọi mỗi lần người dùng mở màn hình này: nạp lại dữ liệu từ CSDL ở đây. */

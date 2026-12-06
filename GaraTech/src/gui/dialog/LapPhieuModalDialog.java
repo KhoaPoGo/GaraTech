@@ -5,15 +5,17 @@ import bus.PhieuTiepNhanSuaChuaBus.TiepNhanInput;
 import com.formdev.flatlaf.FlatClientProperties;
 import dao.DichVuDao;
 import dao.NhanVienDao;
+import dao.NhanVienDao.KtvWithLoad;
 import dao.XeDao;
 import entity.ChiTietDichVu;
 import entity.DichVu;
 import entity.KhachHang;
-import entity.NhanVien;
 import entity.Xe;
 import gui.component.Msg;
 import gui.component.Theme;
 import gui.component.UI;
+import gui.panel.FormThemKhachHangPanel;
+import gui.panel.FormThemXePanel;
 import util.Fmt;
 import util.IdGenerator;
 import util.RoundedPanel;
@@ -22,11 +24,14 @@ import util.Session;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
@@ -39,6 +44,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -65,15 +71,17 @@ public final class LapPhieuModalDialog extends JDialog {
     private KhachHang selectedCustomer;
     private Xe selectedVehicle;
     private final List<Xe> listVehicles = new ArrayList<>();
-    private final List<NhanVien> listTechnicians = new ArrayList<>();
+    private final List<KtvWithLoad> listTechnicians = new ArrayList<>();
     private final List<DichVu> listAvailableServices = new ArrayList<>();
     private final List<ChiTietDichVu> listSelectedServices = new ArrayList<>();
+    private String activeTicketWarning = null;
 
     // Khách hàng & Xe
     private final JLabel lblCustomerDisplay = new JLabel("Chưa chọn khách hàng");
     private final JLabel lblCustomerContact = UI.muted("Chưa chọn khách hàng");
     private final JButton btnBrowseCustomer = UI.primaryButton("Tra cứu");
     private final JComboBox<String> cboVehicle = new JComboBox<>();
+    private final JButton btnAddVehicle = UI.secondaryButton("+ Thêm xe");
     private final JLabel lblVehicleSummary = UI.muted("Chưa chọn phương tiện");
 
     // Thông tin tiếp nhận
@@ -81,6 +89,7 @@ public final class LapPhieuModalDialog extends JDialog {
     private final JTextField txtThoiGianTiepNhan = new JTextField();
     private final JTextField txtNhanVienTiepNhan = new JTextField();
     private final JComboBox<String> cboTechnician = new JComboBox<>();
+    private final JLabel lblTechnicianDetail = UI.muted("Chưa chọn KTV. Hệ thống ưu tiên hiển thị KTV đang rảnh ở trên cùng.");
     private final JTextField txtOdo = new JTextField();
     private final JComboBox<String> cboFuel = new JComboBox<>(new String[]{
             "0% (Hết)", "25% (1/4 bình)", "50% (1/2 bình)", "75% (3/4 bình)", "100% (Đầy bình)"
@@ -97,7 +106,7 @@ public final class LapPhieuModalDialog extends JDialog {
     private final JButton btnThemDV = UI.primaryButton("+ Thêm dịch vụ");
     private final JButton btnBoDV = UI.dangerButton("Bỏ chọn");
     private final DefaultTableModel modelDichVu = new DefaultTableModel(
-            new String[]{"STT", "Mã DV", "Tên dịch vụ", "Đơn vị tính", "Số lượng", "Đơn giá", "Thành tiền", "Ghi chú"}, 0
+            new String[]{"STT", "Mã DV", "Tên dịch vụ", "KTV phụ trách", "Số lượng", "Đơn giá", "Thành tiền", "Ghi chú"}, 0
     ) {
         @Override
         public boolean isCellEditable(int r, int c) { return false; }
@@ -106,7 +115,7 @@ public final class LapPhieuModalDialog extends JDialog {
     private final JLabel lblTongTienDichVu = UI.label("Tổng tiền dịch vụ tạm tính: 0 đ", Font.BOLD, 13, Theme.NAVY);
 
     // Footer
-    private final JLabel lblStatusMsg = UI.muted("Vui lòng nhập đầy đủ thông tin bắt buộc (*)");
+    private final JLabel lblStatusMsg = UI.muted("Mặc định phiếu sẽ vào bước Đang kiểm tra → Báo giá khách trước khi sửa.");
     private final JButton btnHuy = UI.secondaryButton("Hủy bỏ");
     private final JButton btnLuu = UI.primaryButton("Lưu phiếu tiếp nhận");
 
@@ -159,6 +168,8 @@ public final class LapPhieuModalDialog extends JDialog {
         pBody.add(buildCardReceptionInfo());
         pBody.add(Box.createVerticalStrut(10));
         pBody.add(buildCardServices());
+        pBody.add(Box.createVerticalStrut(10));
+        pBody.add(buildCardAssignTechnician());
 
         JScrollPane scroll = new JScrollPane(pBody);
         scroll.setBorder(null);
@@ -221,15 +232,23 @@ public final class LapPhieuModalDialog extends JDialog {
         pCustCol.add(lblCustomerContact, BorderLayout.SOUTH);
         grid.add(wrapField("Khách hàng tiếp nhận *", pCustCol));
 
-        // Cột Xe (Hàng 1: Label, Hàng 2: ComboBox, Hàng 3: Vehicle summary note)
+        // Cột Xe (Hàng 1: Label, Hàng 2: ComboBox + Nút thêm xe, Hàng 3: Vehicle summary note)
         JPanel pVehCol = new JPanel(new BorderLayout(0, 4));
         pVehCol.setOpaque(false);
+
+        JPanel pVehInputRow = new JPanel(new BorderLayout(8, 0));
+        pVehInputRow.setOpaque(false);
 
         cboVehicle.setFont(Theme.font(Font.PLAIN, 13));
         cboVehicle.setPreferredSize(new Dimension(0, 38));
         cboVehicle.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
 
-        pVehCol.add(cboVehicle, BorderLayout.NORTH);
+        btnAddVehicle.setPreferredSize(new Dimension(105, 38));
+        btnAddVehicle.setEnabled(false);
+        pVehInputRow.add(cboVehicle, BorderLayout.CENTER);
+        pVehInputRow.add(btnAddVehicle, BorderLayout.EAST);
+
+        pVehCol.add(pVehInputRow, BorderLayout.NORTH);
         pVehCol.add(lblVehicleSummary, BorderLayout.SOUTH);
         grid.add(wrapField("Xe của khách hàng *", pVehCol));
 
@@ -275,14 +294,9 @@ public final class LapPhieuModalDialog extends JDialog {
         pContent.add(row1);
         pContent.add(Box.createVerticalStrut(10));
 
-        // Hàng 2: KTV chính | ODO | Mức nhiên liệu | Hẹn trả xe
-        JPanel row2 = new JPanel(new GridLayout(1, 4, 14, 0));
+        // Hàng 2: ODO | Mức nhiên liệu | Hẹn trả xe
+        JPanel row2 = new JPanel(new GridLayout(1, 3, 14, 0));
         row2.setOpaque(false);
-
-        cboTechnician.setFont(Theme.font(Font.PLAIN, 13));
-        cboTechnician.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
-        cboTechnician.setPreferredSize(new Dimension(0, 36));
-        row2.add(wrapField("Kỹ thuật viên chính phụ trách", cboTechnician));
 
         txtOdo.setFont(Theme.font(Font.PLAIN, 13));
         txtOdo.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Nhập số km");
@@ -343,10 +357,16 @@ public final class LapPhieuModalDialog extends JDialog {
         card.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         card.setAlignmentX(LEFT_ALIGNMENT);
 
-        card.add(UI.h2("Dịch vụ đề nghị ban đầu"), BorderLayout.NORTH);
+        JPanel pHead = new JPanel(new BorderLayout(0, 8));
+        pHead.setOpaque(false);
+        pHead.add(UI.h2("Dịch vụ đề nghị ban đầu (có thể chọn KTV riêng cho từng dịch vụ)"), BorderLayout.NORTH);
 
-        JPanel pTop = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        pTop.setOpaque(false);
+        JPanel pControls = new JPanel();
+        pControls.setOpaque(false);
+        pControls.setLayout(new BoxLayout(pControls, BoxLayout.Y_AXIS));
+
+        JPanel pRow1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        pRow1.setOpaque(false);
 
         cboDichVu.setFont(Theme.font(Font.PLAIN, 13));
         cboDichVu.setPreferredSize(new Dimension(320, 36));
@@ -359,31 +379,33 @@ public final class LapPhieuModalDialog extends JDialog {
         txtGhiChuDV.setFont(Theme.font(Font.PLAIN, 13));
         txtGhiChuDV.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "Ghi chú dịch vụ...");
         txtGhiChuDV.putClientProperty(FlatClientProperties.STYLE, "arc:10; margin:4,8,4,8; borderColor:#D5DBE5");
-        txtGhiChuDV.setPreferredSize(new Dimension(200, 36));
+        txtGhiChuDV.setPreferredSize(new Dimension(210, 36));
 
         btnThemDV.setPreferredSize(new Dimension(135, 36));
         btnBoDV.setPreferredSize(new Dimension(100, 36));
 
-        pTop.add(UI.label("Dịch vụ:", Font.BOLD, 12, Theme.TEXT));
-        pTop.add(cboDichVu);
-        pTop.add(UI.label("SL:", Font.BOLD, 12, Theme.TEXT));
-        pTop.add(spnSoLuongDV);
-        pTop.add(txtGhiChuDV);
-        pTop.add(btnThemDV);
-        pTop.add(btnBoDV);
+        pRow1.add(UI.label("Dịch vụ:", Font.BOLD, 12, Theme.TEXT));
+        pRow1.add(cboDichVu);
+        pRow1.add(UI.label("SL:", Font.BOLD, 12, Theme.TEXT));
+        pRow1.add(spnSoLuongDV);
+        pRow1.add(txtGhiChuDV);
+        pRow1.add(btnThemDV);
+        pRow1.add(btnBoDV);
 
-        card.add(pTop, BorderLayout.NORTH);
+        pControls.add(pRow1);
+        pHead.add(pControls, BorderLayout.CENTER);
+        card.add(pHead, BorderLayout.NORTH);
 
         // Table
         tblDichVu.setRowHeight(30);
-        tblDichVu.getColumnModel().getColumn(0).setPreferredWidth(45);
-        tblDichVu.getColumnModel().getColumn(1).setPreferredWidth(85);
-        tblDichVu.getColumnModel().getColumn(2).setPreferredWidth(260);
-        tblDichVu.getColumnModel().getColumn(3).setPreferredWidth(80);
-        tblDichVu.getColumnModel().getColumn(4).setPreferredWidth(65);
-        tblDichVu.getColumnModel().getColumn(5).setPreferredWidth(100);
-        tblDichVu.getColumnModel().getColumn(6).setPreferredWidth(110);
-        tblDichVu.getColumnModel().getColumn(7).setPreferredWidth(150);
+        tblDichVu.getColumnModel().getColumn(0).setPreferredWidth(40);
+        tblDichVu.getColumnModel().getColumn(1).setPreferredWidth(80);
+        tblDichVu.getColumnModel().getColumn(2).setPreferredWidth(230);
+        tblDichVu.getColumnModel().getColumn(3).setPreferredWidth(155);
+        tblDichVu.getColumnModel().getColumn(4).setPreferredWidth(55);
+        tblDichVu.getColumnModel().getColumn(5).setPreferredWidth(95);
+        tblDichVu.getColumnModel().getColumn(6).setPreferredWidth(105);
+        tblDichVu.getColumnModel().getColumn(7).setPreferredWidth(140);
 
         DefaultTableCellRenderer centerRender = new DefaultTableCellRenderer();
         centerRender.setHorizontalAlignment(SwingConstants.CENTER);
@@ -408,6 +430,28 @@ public final class LapPhieuModalDialog extends JDialog {
         return card;
     }
 
+    private JPanel buildCardAssignTechnician() {
+        RoundedPanel card = new RoundedPanel(14, Theme.CARD);
+        card.setLayout(new BorderLayout(0, 10));
+        card.setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
+        card.setAlignmentX(LEFT_ALIGNMENT);
+
+        card.add(UI.h2("Phân công Kỹ thuật viên kiểm tra"), BorderLayout.NORTH);
+
+        JPanel pBody = new JPanel(new BorderLayout(0, 6));
+        pBody.setOpaque(false);
+
+        cboTechnician.setFont(Theme.font(Font.PLAIN, 13));
+        cboTechnician.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
+        cboTechnician.setPreferredSize(new Dimension(0, 38));
+
+        pBody.add(wrapField("Chọn Kỹ thuật viên kiểm tra / phụ trách (hiển thị chuyên ngành & tải hiện tại)", cboTechnician), BorderLayout.NORTH);
+        pBody.add(lblTechnicianDetail, BorderLayout.SOUTH);
+
+        card.add(pBody, BorderLayout.CENTER);
+        return card;
+    }
+
     private JPanel wrapField(String label, JComponent comp) {
         JPanel p = new JPanel(new BorderLayout(0, 4));
         p.setOpaque(false);
@@ -419,13 +463,30 @@ public final class LapPhieuModalDialog extends JDialog {
 
     private void loadTechnicians() {
         cboTechnician.removeAllItems();
-        cboTechnician.addItem("-- Chọn kỹ thuật viên phụ trách --");
+        cboTechnician.addItem("-- Chọn KTV kiểm tra / phụ trách --");
         try {
             listTechnicians.clear();
-            listTechnicians.addAll(new NhanVienDao().findKyThuatVien());
-            for (NhanVien ktv : listTechnicians) {
-                cboTechnician.addItem(ktv.getMaNV() + " - " + ktv.getHoTen());
+            listTechnicians.addAll(new NhanVienDao().findKyThuatVienKemTai());
+            for (KtvWithLoad item : listTechnicians) {
+                cboTechnician.addItem(item.formatComboText());
             }
+            DefaultListCellRenderer ktvRenderer = new DefaultListCellRenderer() {
+                @Override
+                public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                              boolean isSelected, boolean cellHasFocus) {
+                    JLabel lbl = (JLabel) super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                    if (!isSelected && value != null) {
+                        String text = value.toString();
+                        if (text.contains("Rảnh - 0 xe")) {
+                            lbl.setForeground(Theme.SUCCESS);
+                        } else if (text.contains("Đang xử lý")) {
+                            lbl.setForeground(Theme.TEXT);
+                        }
+                    }
+                    return lbl;
+                }
+            };
+            cboTechnician.setRenderer(ktvRenderer);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -477,9 +538,11 @@ public final class LapPhieuModalDialog extends JDialog {
             cboVehicle.removeAllItems();
             cboVehicle.addItem("-- Chọn phương tiện --");
             lblVehicleSummary.setText("Chưa chọn phương tiện");
+            btnAddVehicle.setEnabled(false);
             return;
         }
 
+        btnAddVehicle.setEnabled(true);
         lblCustomerDisplay.setText(kh.getHoTen());
         lblCustomerContact.setText("Mã KH: " + kh.getMaKH() + " · SĐT: " + kh.getSoDienThoai());
         cboVehicle.removeAllItems();
@@ -523,15 +586,29 @@ public final class LapPhieuModalDialog extends JDialog {
         int idx = cboVehicle.getSelectedIndex();
         if (idx >= 0 && idx < listVehicles.size()) {
             selectedVehicle = listVehicles.get(idx);
-            lblVehicleSummary.setText(String.format("Biển số: %s · Hãng: %s · Model: %s · ODO hiện tại: %,.0f km",
-                    selectedVehicle.getBienSo(),
-                    selectedVehicle.getHangXe() != null ? selectedVehicle.getHangXe() : "---",
-                    selectedVehicle.getModel() != null ? selectedVehicle.getModel() : "---",
-                    selectedVehicle.getSoKmHienTai()));
-            txtOdo.setText(String.format("%.0f", selectedVehicle.getSoKmHienTai()));
+            activeTicketWarning = phieuBus.kiemTraXeDangTaiXuong(selectedVehicle.getBienSo());
+            if (activeTicketWarning != null) {
+                lblVehicleSummary.setForeground(Theme.DANGER);
+                lblVehicleSummary.setText(String.format(
+                        "⚠ Xe %s đang có phiếu %s chưa hoàn tất tại xưởng (không thể lập trùng)!",
+                        selectedVehicle.getBienSo(), activeTicketWarning));
+                btnLuu.setEnabled(false);
+            } else {
+                lblVehicleSummary.setForeground(Theme.MUTED);
+                lblVehicleSummary.setText(String.format("Biển số: %s · Hãng: %s · Model: %s · ODO hiện tại: %,.0f km",
+                        selectedVehicle.getBienSo(),
+                        selectedVehicle.getHangXe() != null ? selectedVehicle.getHangXe() : "---",
+                        selectedVehicle.getModel() != null ? selectedVehicle.getModel() : "---",
+                        selectedVehicle.getSoKmHienTai()));
+                btnLuu.setEnabled(true);
+            }
+            txtOdo.setText(String.format(java.util.Locale.ROOT, "%.0f", selectedVehicle.getSoKmHienTai()));
         } else {
             selectedVehicle = null;
+            activeTicketWarning = null;
+            lblVehicleSummary.setForeground(Theme.MUTED);
             lblVehicleSummary.setText("Chưa chọn phương tiện");
+            btnLuu.setEnabled(true);
         }
     }
 
@@ -592,11 +669,13 @@ public final class LapPhieuModalDialog extends JDialog {
             DichVu dv = ct.getDichVu();
             double thanhTien = ct.getDonGiaThucHien() * ct.getSoLuong();
             tong += thanhTien;
+            String tenKtv = ct.getNhanVienKyThuat() != null && ct.getNhanVienKyThuat().getHoTen() != null
+                    ? ct.getNhanVienKyThuat().getHoTen() : "Theo KTV chính";
             modelDichVu.addRow(new Object[]{
                     stt++,
                     dv.getMaDichVu(),
                     dv.getTenDichVu(),
-                    "Lần",
+                    tenKtv,
                     ct.getSoLuong(),
                     Fmt.money(ct.getDonGiaThucHien()),
                     Fmt.money(thanhTien),
@@ -616,6 +695,12 @@ public final class LapPhieuModalDialog extends JDialog {
             return;
         }
 
+        if (activeTicketWarning != null) {
+            Msg.error(this, "Xe " + selectedVehicle.getBienSo() + " đang có phiếu "
+                    + activeTicketWarning + " chưa hoàn tất tại xưởng. Không thể lập phiếu trùng.");
+            return;
+        }
+
         String odoStr = txtOdo.getText().trim();
         if (odoStr.isEmpty()) {
             Msg.error(this, "Vui lòng nhập số km tiếp nhận (ODO).");
@@ -623,7 +708,11 @@ public final class LapPhieuModalDialog extends JDialog {
         }
         float odo;
         try {
-            odo = Float.parseFloat(odoStr.replace(",", "").replace(".", ""));
+            String normalizedOdo = odoStr.replace(",", "");
+            if (normalizedOdo.matches("\\d{1,3}(\\.\\d{3})+")) {
+                normalizedOdo = normalizedOdo.replace(".", "");
+            }
+            odo = Float.parseFloat(normalizedOdo);
             if (odo < 0) throw new NumberFormatException();
         } catch (NumberFormatException e) {
             Msg.error(this, "Số km tiếp nhận phải là số dương hợp lệ.");
@@ -654,7 +743,7 @@ public final class LapPhieuModalDialog extends JDialog {
         String maKtv = null;
         int ktvIdx = cboTechnician.getSelectedIndex();
         if (ktvIdx > 0 && ktvIdx - 1 < listTechnicians.size()) {
-            maKtv = listTechnicians.get(ktvIdx - 1).getMaNV();
+            maKtv = listTechnicians.get(ktvIdx - 1).nhanVien().getMaNV();
         }
 
         String maTnv = Session.user() != null ? Session.user().maNV() : "NV001";
@@ -684,8 +773,9 @@ public final class LapPhieuModalDialog extends JDialog {
         );
 
         try {
-            String maPhieu = phieuBus.taoPhieuTiepNhan(input, listSelectedServices);
-            Msg.info(this, "Tạo phiếu tiếp nhận thành công!\nMã phiếu: " + maPhieu);
+            String maPhieu = phieuBus.taoPhieuTiepNhan(input, listSelectedServices, false);
+            Msg.info(this, "Tạo phiếu tiếp nhận thành công!\nMã phiếu: " + maPhieu
+                    + "\nTrạng thái: Đang kiểm tra (chờ KTV chẩn đoán & gửi báo giá).");
             thanhCong = true;
             dispose();
         } catch (Exception ex) {
@@ -693,12 +783,75 @@ public final class LapPhieuModalDialog extends JDialog {
         }
     }
 
+    private void updateTechnicianDetail() {
+        int idx = cboTechnician.getSelectedIndex();
+        if (idx <= 0 || idx - 1 >= listTechnicians.size()) {
+            lblTechnicianDetail.setForeground(Theme.MUTED);
+            lblTechnicianDetail.setText("Chưa chọn KTV. Hệ thống ưu tiên hiển thị KTV đang rảnh ở trên cùng.");
+            return;
+        }
+        KtvWithLoad item = listTechnicians.get(idx - 1);
+        String spec = item.chuyenNganhHienThi();
+        String loadMsg = item.soPhieuDangXuLy() <= 0
+                ? "Rảnh (0 xe đang xử lý)"
+                : "Đang phụ trách " + item.soPhieuDangXuLy() + " xe";
+        String phone = item.nhanVien().getSoDienThoai() != null ? item.nhanVien().getSoDienThoai() : "---";
+        lblTechnicianDetail.setForeground(item.soPhieuDangXuLy() <= 0 ? Theme.SUCCESS : Theme.INFO);
+        lblTechnicianDetail.setText("Chuyên ngành: " + spec + " · Tải hiện tại: " + loadMsg + " · SĐT: " + phone);
+    }
+
+    private void openQuickAddVehicleDialog(String pendingPlate) {
+        if (selectedCustomer == null) return;
+        JDialog dlg = new JDialog(this, "Thêm xe cho khách hàng – " + selectedCustomer.getHoTen(), ModalityType.APPLICATION_MODAL);
+        dlg.setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        dlg.getContentPane().setBackground(Theme.BG);
+        dlg.setLayout(new BorderLayout());
+
+        FormThemXePanel form = new FormThemXePanel(newXe -> {
+            dlg.dispose();
+            setCustomer(selectedCustomer);
+            selectVehicle(newXe);
+        }, dlg::dispose);
+        form.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+        form.setCustomer(selectedCustomer, pendingPlate);
+
+        dlg.add(new JScrollPane(form), BorderLayout.CENTER);
+        dlg.setSize(760, 560);
+        dlg.setLocationRelativeTo(this);
+        dlg.setVisible(true);
+    }
+
+    private void openQuickAddCustomerAndVehicleDialog(String initialQuery) {
+        JDialog dlg = new JDialog(this, "Thêm nhanh khách hàng & xe mới", ModalityType.APPLICATION_MODAL);
+        dlg.setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        dlg.getContentPane().setBackground(Theme.BG);
+        dlg.setLayout(new BorderLayout());
+
+        String pendingPlate = (initialQuery != null && initialQuery.matches(".*[A-Za-z].*\\d.*"))
+                ? initialQuery.trim().toUpperCase(java.util.Locale.ROOT)
+                : "";
+
+        FormThemKhachHangPanel custForm = new FormThemKhachHangPanel(savedKh -> {
+            setCustomer(savedKh);
+            dlg.dispose();
+            openQuickAddVehicleDialog(pendingPlate);
+        }, dlg::dispose);
+        custForm.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+
+        dlg.add(new JScrollPane(custForm), BorderLayout.CENTER);
+        dlg.setSize(740, 440);
+        dlg.setLocationRelativeTo(this);
+        dlg.setVisible(true);
+    }
+
     // =========================================================================
     // QUY TẮC BẮT BUỘC: TOÀN BỘ SỰ KIỆN NẰM TẠI initEvents() Ở CUỐI FILE
     // =========================================================================
     private void initEvents() {
+        btnAddVehicle.addActionListener(e -> openQuickAddVehicleDialog(""));
+
         btnBrowseCustomer.addActionListener(e -> {
-            TraCuuKhachHangDialog dlg = new TraCuuKhachHangDialog(this, null, null);
+            TraCuuKhachHangDialog dlg = new TraCuuKhachHangDialog(this, null, this::openQuickAddCustomerAndVehicleDialog);
             dlg.setVisible(true);
             KhachHang chosen = dlg.getSelectedCustomer();
             if (chosen != null) {
@@ -707,6 +860,7 @@ public final class LapPhieuModalDialog extends JDialog {
         });
 
         cboVehicle.addActionListener(e -> updateSelectedVehicleInfo());
+        cboTechnician.addActionListener(e -> updateTechnicianDetail());
         btnThemDV.addActionListener(e -> handleAddService());
         btnBoDV.addActionListener(e -> handleRemoveService());
         btnHuy.addActionListener(e -> dispose());
