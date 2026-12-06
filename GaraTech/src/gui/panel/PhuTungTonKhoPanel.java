@@ -34,7 +34,9 @@ public class PhuTungTonKhoPanel extends BasePanel {
         initUI();
     }
 
-    @Override public void onShow() {
+    @Override
+    public void onShow() {
+        txtSearch.setText("");
         loadData();
     }
 
@@ -139,9 +141,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
         txtSearch.addActionListener(e -> loadData());
         btnLamMoi.addActionListener(e -> {
             txtSearch.setText("");
-            modelPhuTung.setRowCount(0);
-            modelLichSu.setRowCount(0);
-            lblSubHistory.setText("Nhập mã hoặc tên phụ tùng rồi bấm Tìm kiếm để tra cứu tồn kho.");
+            loadData();
         });
         tblPhuTung.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && tblPhuTung.getSelectedRow() != -1) {
@@ -163,12 +163,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
     private void loadData() {
         modelPhuTung.setRowCount(0);
         modelLichSu.setRowCount(0);
-        String rawKw = txtSearch.getText().trim();
-        if (rawKw.isEmpty()) {
-            lblSubHistory.setText("Nhập mã hoặc tên phụ tùng rồi bấm Tìm kiếm để tra cứu tồn kho.");
-            return;
-        }
-        String kw = "%" + rawKw + "%";
+        String kw = "%" + txtSearch.getText().trim() + "%";
         lblSubHistory.setText("Chọn phụ tùng để xem lịch sử nhập / xuất kho.");
         String sql = "SELECT maPhuTung, tenPhuTung, loaiPhuTung, donViTinh, soLuongTon, tonKhoToiThieu, donGiaNhap, donGiaBan, viTriLuuKho "
                    + "FROM PhuTung WHERE maPhuTung LIKE ? OR tenPhuTung LIKE ? OR loaiPhuTung LIKE ?";
