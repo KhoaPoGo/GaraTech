@@ -6,6 +6,7 @@ import dao.PhieuXuatKhoDao.PhieuXuatKhoRow;
 import enums.TrangThaiXuatKho;
 import gui.component.BasePanel;
 import gui.component.Msg;
+import gui.component.UI;
 import util.Session;
 
 import javax.swing.JButton;
@@ -54,10 +55,9 @@ public class XuatKhoPanel extends BasePanel {
     private final DecimalFormat df = new DecimalFormat("#,### đ");
 
     public XuatKhoPanel() {
-        super("Xuất kho", "Duyệt yêu cầu xuất kho từ KTV", "");
+        super("KHO", "Duyệt xuất kho", "Kiểm tra và xử lý yêu cầu phụ tùng của kỹ thuật viên.");
         initUI();
         initEvents();
-        loadYeuCau();
     }
 
     @Override
@@ -78,7 +78,7 @@ public class XuatKhoPanel extends BasePanel {
 
         JPanel pnlTopBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         pnlTopBtns.setOpaque(false);
-        btnRefresh = new JButton("Tải lại");
+        btnRefresh = UI.secondaryButton("Tải lại");
         pnlTopBtns.add(btnRefresh);
         pnlTop.add(pnlTopBtns, BorderLayout.EAST);
         content.add(pnlTop, BorderLayout.NORTH);
@@ -91,7 +91,7 @@ public class XuatKhoPanel extends BasePanel {
         modelYeuCau = new DefaultTableModel(colsYC, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        tblYeuCau = new JTable(modelYeuCau);
+        tblYeuCau = UI.table(modelYeuCau);
         tblYeuCau.setRowHeight(28);
         tblYeuCau.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane scrollYC = new JScrollPane(tblYeuCau);
@@ -101,7 +101,7 @@ public class XuatKhoPanel extends BasePanel {
         modelChiTiet = new DefaultTableModel(colsCT, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        tblChiTiet = new JTable(modelChiTiet);
+        tblChiTiet = UI.table(modelChiTiet);
         tblChiTiet.setRowHeight(28);
         tblChiTiet.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
             @Override
@@ -136,25 +136,18 @@ public class XuatKhoPanel extends BasePanel {
         lblThongBao = new JLabel("Chọn 1 phiếu ở bảng trên để kiểm tra tồn kho.");
         lblThongBao.setFont(new Font("SansSerif", Font.BOLD, 13));
 
-        JPanel pnlBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        pnlBtns.setOpaque(false);
-        btnTuChoi = new JButton("Từ chối / Hủy");
-        btnDuyet = new JButton("XÁC NHẬN DUYỆT XUẤT (TRANSACTION)");
-        btnDuyet.setBackground(new Color(37, 99, 235));
-        btnDuyet.setForeground(Color.WHITE);
-        btnDuyet.setFont(new Font("SansSerif", Font.BOLD, 13));
-        btnDuyet.setPreferredSize(new Dimension(300, 38));
+        btnTuChoi = UI.dangerButton("Từ chối");
+        btnDuyet = UI.primaryButton("Duyệt xuất kho");
         btnDuyet.setEnabled(false);
         btnTuChoi.setEnabled(false);
 
-        pnlBtns.add(btnTuChoi);
-        pnlBtns.add(btnDuyet);
+        actions.add(btnTuChoi);
+        actions.add(btnDuyet);
 
         pnlFoot.add(lblThongBao, BorderLayout.WEST);
-        pnlFoot.add(pnlBtns, BorderLayout.EAST);
         content.add(pnlFoot, BorderLayout.SOUTH);
 
-        add(content, BorderLayout.CENTER);
+        body.add(content, BorderLayout.CENTER);
     }
 
     private void loadYeuCau() {
@@ -205,9 +198,9 @@ public class XuatKhoPanel extends BasePanel {
                         ct.donViTinh(),
                         sl,
                         ton,
-                        tonSau,
+                        TrangThaiXuatKho.CHO_XAC_NHAN.label().equals(selectedRow.trangThai()) ? tonSau : "—",
                         ct.donGiaXuat() != null ? df.format(ct.donGiaXuat()) : "0 đ",
-                        kq
+                        TrangThaiXuatKho.CHO_XAC_NHAN.label().equals(selectedRow.trangThai()) ? kq : "Đã xử lý"
                 });
             }
         } catch (Exception e) {
