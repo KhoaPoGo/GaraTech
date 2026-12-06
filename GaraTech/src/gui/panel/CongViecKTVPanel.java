@@ -1,1141 +1,877 @@
 package gui.panel;
 
-import bus.YeuCauPhuTungService;
 import dao.CongViecKTVDao;
-import dao.PhuTungDao;
-import entity.PhuTung;
+import gui.Navigator;
+import gui.Screen;
 import gui.component.BasePanel;
 import gui.component.Msg;
+import gui.component.StatusBadge;
 import gui.component.Theme;
 import gui.component.UI;
 import util.RoundedPanel;
 import util.Session;
 
-import javax.swing.*;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
+import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
-import java.awt.*;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.geom.RoundRectangle2D;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
 
 /**
- * Màn hình công việc kỹ thuật viên.
- * Tất cả dữ liệu hiển thị được tải từ SQL Server, không tạo dữ liệu demo.
+ * Màn hình Ca sửa chữa & Phân công kỹ thuật dành cho Kỹ thuật viên.
+ * Hỗ trợ nhiều KTV cùng phụ trách các dịch vụ khác nhau trên cùng một xe:
+ * mỗi dòng là một hạng mục dịch vụ được phân công riêng cho KTV đăng nhập.
  */
 public final class CongViecKTVPanel extends BasePanel {
 
-    // Các nhãn này được CongViecKTVDao ánh xạ từ 4 mã trạng thái trong SQL Server.
+    private static final String DANG_KIEM_TRA = "Đang kiểm tra";
+    private static final String CHO_BAO_GIA = "Chờ xác nhận báo giá";
     private static final String CHO_SUA = "Chờ sửa chữa";
     private static final String DANG_SUA_CHUA = "Đang sửa chữa";
     private static final String CHO_LINH_KIEN = "Chờ linh kiện";
     private static final String HOAN_THANH = "Hoàn thành";
+    private static final String DA_HUY = "Đã hủy";
 
-    private static final DateTimeFormatter TIME =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm");
+    private static final Color MAU_CAM = new Color(0xEA6A1F);
+    private static final Color MAU_CAM_HOVER = new Color(0xD45A10);
+    private static final Color MAU_XANH_LA = new Color(0x10B981);
+    private static final Color MAU_XANH_LA_HOVER = new Color(0x059669);
+
+    private static final DateTimeFormatter SHORT_DT = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
     private final CongViecKTVDao congViecDao = new CongViecKTVDao();
-    private final PhuTungDao phuTungDao = new PhuTungDao();
-    private final YeuCauPhuTungService yeuCauService = new YeuCauPhuTungService();
 
-    private final List<Ticket> tickets = new ArrayList<>();
-    private final JPanel ticketList = column();
-    private final JLabel listTitle = heading("Công việc của tôi · 0");
-    private final JLabel detailTitle = heading("Chọn phiếu sửa chữa");
-    private final JLabel customer = text("—");
-    private final JLabel car = text("—");
-    private final JLabel lastVisit = text("—");
-    private final JLabel state = text("—");
-    private final JLabel diagnosis = new WrappedLabel("Chưa có dữ liệu.", 650);
-    private final JPanel checklist = column();
+    // Dữ liệu từng dịch vụ được phân công cho KTV
+    private final List<CongViecKTVDao.ServiceTaskRow> dsGoc = new ArrayList<>();
+    private final List<CongViecKTVDao.ServiceTaskRow> dsHienThi = new ArrayList<>();
+    private CongViecKTVDao.ServiceTaskRow caDangChon;
+    private boolean loadingSelection;
 
-    private final DefaultTableModel partsModel = UI.readOnlyModel(
-            "Mã / tên phụ tùng", "SL yêu cầu", "Đã xuất", "Đã dùng", "Liên kết");
-    private final JTable partsTable = UI.table(partsModel);
+    private static final int PAGE_SIZE = 6;
 
-    private final JTextField linkedTicket = new JTextField();
-    private final JComboBox<PartOption> requestedPart = new JComboBox<>();
-    private final JTextField quantity = new JTextField("1");
-    private final JTextField partReason = new JTextField("Phục vụ sửa chữa");
-    private final JTextField percent = new JTextField("0%");
-    private final JTextField updatedAt = new JTextField();
-    private final JTextArea note = new JTextArea(3, 30);
+    // Header
+    private final JButton btnLamMoi = UI.secondaryButton("Làm mới");
 
-    private final JLabel feedback = muted(" ");
+    // Thanh tìm kiếm & lọc
+    private final JTextField txtTimKiem = new JTextField();
+    private final JComboBox<String> cboTrangThai = new JComboBox<>(new String[]{
+            "Đang sửa & Chờ sửa",
+            "Tất cả trạng thái",
+            DANG_KIEM_TRA,
+            CHO_BAO_GIA,
+            CHO_SUA,
+            DANG_SUA_CHUA,
+            CHO_LINH_KIEN,
+            HOAN_THANH,
+            DA_HUY
+    });
+    private final JComboBox<String> cboNgay = new JComboBox<>(new String[]{
+            "Tất cả ngày", "Hôm nay", "7 ngày gần đây"
+    });
+    private final JLabel lblHienThiSoPhieu = UI.label("Hiển thị 0 ca việc", Font.BOLD, 12, Theme.NAVY);
 
-    // Ba nút trạng thái được đặt trong khu vực Cập nhật kết quả.
-    private final JButton startWork = UI.secondaryButton("Đang sửa chữa");
-    private final JButton waitingParts = UI.secondaryButton("Chờ linh kiện");
-    private final JButton complete = UI.primaryButton("Hoàn tất");
+    // Bảng: CÔNG VIỆC PHÂN CÔNG CỦA TÔI + Phân trang (6 dòng/trang)
+    private final DefaultTableModel modelBangPhanCong = UI.readOnlyModel(
+            "STT", "Mã Phiếu", "Biển Số Xe", "Mẫu Xe", "Hạng Mục Được Giao", "Thời Gian", "Trạng Thái");
+    private final JTable tblPhanCong = UI.table(modelBangPhanCong);
+    private int currentPage = 1;
+    private int totalPages = 1;
+    private final JLabel lblTrangInfo = UI.muted("Trang 1 / 1");
+    private final JButton btnTrangDau = UI.secondaryButton("«");
+    private final JButton btnTrangTruoc = UI.secondaryButton("‹ Trước");
+    private final JLabel lblSoTrang = UI.label("1 / 1", Font.BOLD, 12, Theme.NAVY);
+    private final JButton btnTrangSau = UI.secondaryButton("Sau ›");
+    private final JButton btnTrangCuoi = UI.secondaryButton("»");
 
-    private final JButton sendRequest = UI.secondaryButton("Gửi yêu cầu kho");
-    private final JButton shortage = UI.secondaryButton("Báo thiếu phụ tùng");
-    private final JButton requestLink = link("+ Yêu cầu phụ tùng");
-    private final JButton saveProgress = UI.primaryButton("Lưu kết quả");
+    // Khung phải: Chi tiết & Cập nhật tiến độ
+    private final JLabel lblMaPhieuChiTiet = UI.label("PHIẾU: —", Font.BOLD, 15, Theme.NAVY);
+    private final StatusBadge badgeTrangThaiChiTiet = new StatusBadge("CHƯA CHỌN");
+    private final JLabel lblBienSoChiTiet = UI.label("—", Font.BOLD, 12, Theme.NAVY);
+    private final JLabel lblMauXeChiTiet = UI.label("—", Font.BOLD, 12, Theme.NAVY);
+    private final JLabel lblHangMucDuocGiao = UI.label("Hạng mục được giao: —", Font.BOLD, 12, Theme.INFO);
+    private final JTextArea txtTrieuChungBanDau = new JTextArea();
+    private final JButton btnMoKiemTraBaoGia = UI.primaryButton("Kiểm tra & Đề xuất báo giá →");
+    private final JTextArea txtKetLuanChanDoan = new JTextArea();
 
-    private final JPanel resultCard;
-    private Ticket selected;
-    private boolean loading;
+    private final JButton btnBatDauSua = solidButton("Bắt đầu sửa", MAU_CAM, MAU_CAM_HOVER);
+    private final JButton btnChoLinhKien = UI.secondaryButton("Chờ linh kiện");
+    private final JButton btnHoanThanhSua = solidButton("Hoàn thành", MAU_XANH_LA, MAU_XANH_LA_HOVER);
+
+    private final JTextArea txtGhiChuThiCong = new JTextArea();
+    private final JButton btnLuuGhiChu = UI.secondaryButton("Lưu");
+    private final JButton btnTuyChonGhiChu = solidButton("...", Theme.NAVY, Theme.NAVY_LIGHT);
+
+    private final JButton btnYeuCauPhuTung = linkButton("+ Yêu cầu xuất kho");
+    private final DefaultTableModel modelBangPhuTung = UI.readOnlyModel(
+            "#", "Tên Phụ Tùng", "Mã PT", "SL", "Trạng Thái");
+    private final JTable tblPhuTungSuDung = UI.table(modelBangPhuTung);
 
     public CongViecKTVPanel() {
-        super("KỸ THUẬT VIÊN", "Công việc kỹ thuật viên",
-                "Theo dõi phiếu được phân công, cập nhật hạng mục và yêu cầu phụ tùng.");
+        super("KỸ THUẬT VIÊN · CA SỬA CHỮA",
+                "Ca sửa chữa & phân công kỹ thuật",
+                "Theo dõi hạng mục dịch vụ được giao riêng cho bạn, chẩn đoán và cập nhật tiến độ.");
 
-        // Panel này giữ bố cục riêng theo thiết kế CongViecKTVPanel.
-        removeAll();
-        setLayout(new BorderLayout(0, 24));
-        setBorder(UI.pad(26, 28, 24, 24));
-        add(buildHeader(), BorderLayout.NORTH);
-
-        JPanel right = column();
-        addStack(right, buildDetailCard(), 16);
-        addStack(right, buildPartsCard(), 16);
-        resultCard = buildResultCard();
-        addStack(right, resultCard, 0);
-
-        JPanel left = column();
-        RoundedPanel listCard = card();
-        listCard.add(listTitle, BorderLayout.NORTH);
-        listCard.add(ticketList, BorderLayout.CENTER);
-        addStack(left, listCard, 16);
-        addStack(left, infoBox(
-                "Chỉ hiển thị phiếu sửa chữa được phân công cho tài khoản đang đăng nhập. "
-                        + "Các thao tác được lưu trực tiếp vào CSDL.", false), 0);
-
-        JPanel columns = new JPanel(new GridBagLayout());
-        columns.setOpaque(false);
-        GridBagConstraints c = new GridBagConstraints();
-        c.gridy = 0;
-        c.gridx = 0;
-        c.weightx = 0.25;
-        c.weighty = 1;
-        c.fill = GridBagConstraints.BOTH;
-        c.anchor = GridBagConstraints.NORTH;
-        c.insets = new Insets(0, 0, 0, 16);
-        left.setPreferredSize(new Dimension(270, 0));
-        left.setMinimumSize(new Dimension(205, 0));
-        columns.add(left, c);
-
-        c.gridx = 1;
-        c.weightx = 0.75;
-        c.insets = new Insets(0, 0, 0, 0);
-        right.setMinimumSize(new Dimension(500, 0));
-        columns.add(right, c);
-
-        JPanel center = new JPanel(new BorderLayout(0, 26));
-        center.setOpaque(false);
-        center.add(columns, BorderLayout.NORTH);
-
-        JPanel footer = new JPanel(new BorderLayout());
-        footer.setOpaque(false);
-        footer.add(small("GaraTech · Dữ liệu lấy từ cơ sở dữ liệu"), BorderLayout.WEST);
-        footer.add(small("Chi nhánh Trung tâm"), BorderLayout.EAST);
-        center.add(footer, BorderLayout.SOUTH);
-        add(center, BorderLayout.CENTER);
-
-        saveProgress.addActionListener(e -> saveUpdate());
-        startWork.addActionListener(e -> startSelectedWork());
-        waitingParts.addActionListener(e -> markSelectedItemWaitingForParts());
-        complete.addActionListener(e -> submitForInspection());
-        requestLink.addActionListener(e -> {
-            requestedPart.requestFocusInWindow();
-            requestedPart.showPopup();
-        });
-        sendRequest.addActionListener(e -> sendPartsRequest(false));
-        shortage.addActionListener(e -> sendPartsRequest(true));
-
-        note.getDocument().addDocumentListener(changed(this::updateButtons));
-
-        // Nạp dữ liệu thật ngay khi mở màn hình.
-        reloadFromDatabase(null, true);
-    }
-
-    // ---------------------------------------------------------------------
-    // DỰNG GIAO DIỆN
-    // ---------------------------------------------------------------------
-
-    private JComponent buildHeader() {
-        JPanel header = new JPanel(new BorderLayout(16, 0));
-        header.setOpaque(false);
-
-        JPanel labels = column();
-        String userId = Session.maNV() == null ? "Chưa đăng nhập" : Session.maNV();
         String name = Session.user() == null ? "Kỹ thuật viên" : Session.user().hoTen();
+        setHeader("KỸ THUẬT VIÊN · CA SỬA CHỮA",
+                "Ca sửa chữa & phân công kỹ thuật",
+                name + " · Theo dõi các dịch vụ được phân công cho bạn và cập nhật tiến độ thực hiện.");
 
-        labels.add(small(userId + " · CÔNG VIỆC ĐƯỢC PHÂN CÔNG"));
-        labels.add(Box.createVerticalStrut(8));
-        labels.add(UI.label("Công việc kỹ thuật viên", Font.BOLD, 27, Theme.TEXT));
-        labels.add(Box.createVerticalStrut(8));
-        labels.add(muted(name + " · Dữ liệu được đồng bộ từ GaraTechDB."));
-        header.add(labels, BorderLayout.CENTER);
+        actions.add(btnLamMoi);
 
-        // Nút bắt đầu thi công đã được chuyển xuống Cập nhật kết quả.
-        JPanel action = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        action.setOpaque(false);
-        action.add(saveProgress);
-        header.add(action, BorderLayout.EAST);
-        return header;
+        JPanel root = new JPanel(new BorderLayout(0, 14));
+        root.setOpaque(false);
+
+        JPanel thanhLoc = taoThanhTimKiemVaLoc();
+        root.add(thanhLoc, BorderLayout.NORTH);
+
+        JPanel vungDoc = new JPanel();
+        vungDoc.setOpaque(false);
+        vungDoc.setLayout(new BoxLayout(vungDoc, BoxLayout.Y_AXIS));
+
+        JPanel khungBang = taoBangPhieuPhanCong();
+        khungBang.setAlignmentX(LEFT_ALIGNMENT);
+        vungDoc.add(khungBang);
+        vungDoc.add(Box.createVerticalStrut(14));
+
+        JPanel khungChiTiet = taoKhungChiTietVaTienDo();
+        khungChiTiet.setAlignmentX(LEFT_ALIGNMENT);
+        vungDoc.add(khungChiTiet);
+
+        root.add(vungDoc, BorderLayout.CENTER);
+        body.add(root, BorderLayout.CENTER);
+
+        initEvents();
+        lamMoiDuLieu(null);
     }
 
-    private JPanel buildDetailCard() {
-        RoundedPanel panel = card();
-        JPanel top = transparent(new BorderLayout(8, 0));
-        top.add(detailTitle, BorderLayout.CENTER);
+    private JPanel taoTheChiSo(String tieuDe, JLabel lblGiaTri, String phuDe, Color mauPhuDe) {
+        RoundedPanel card = new RoundedPanel(12, Color.WHITE);
+        card.setLayout(new BorderLayout(0, 4));
+        card.setBorder(new EmptyBorder(14, 18, 14, 18));
+        card.setPreferredSize(new Dimension(0, 98));
 
-        JButton history = link("Lịch sử xe ↗");
-        history.addActionListener(e -> showHistory());
-        top.add(history, BorderLayout.EAST);
-        panel.add(top, BorderLayout.NORTH);
+        JLabel lblT = UI.label(tieuDe, Font.BOLD, 12, Theme.MUTED);
+        JLabel lblSub = UI.label(phuDe, Font.PLAIN, 11, mauPhuDe);
 
-        JPanel stack = column();
-        JPanel info = transparent(new GridBagLayout());
-        addInfo(info, 0, "Khách hàng / biển số", customer, state);
-        addInfo(info, 1, "Phương tiện / ODO", car, null);
-        addInfo(info, 2, "Phiếu tiếp nhận", lastVisit, null);
-        addStack(stack, info, 14);
-
-        RoundedPanel diagnostic = new RoundedPanel(5, Theme.INFO_BG).borderColor(null);
-        diagnostic.setLayout(new BorderLayout(9, 0));
-        diagnostic.setBorder(UI.pad(10, 12, 10, 12));
-        diagnostic.add(new JLabel(new SymbolIcon(true)), BorderLayout.WEST);
-        diagnosis.setFont(Theme.font(Font.PLAIN, 11));
-        diagnosis.setForeground(Theme.INFO);
-        diagnostic.add(diagnosis, BorderLayout.CENTER);
-        addStack(stack, diagnostic, 10);
-        addStack(stack, checklist, 10);
-
-        panel.add(stack, BorderLayout.CENTER);
-        return panel;
+        card.add(lblT, BorderLayout.NORTH);
+        card.add(lblGiaTri, BorderLayout.CENTER);
+        card.add(lblSub, BorderLayout.SOUTH);
+        return card;
     }
 
-    private JPanel buildPartsCard() {
-        RoundedPanel panel = card();
-        JPanel head = transparent(new BorderLayout());
-        head.add(heading("Phụ tùng yêu cầu / đã xuất"), BorderLayout.WEST);
-        head.add(requestLink, BorderLayout.EAST);
-        panel.add(head, BorderLayout.NORTH);
+    private JPanel taoThanhTimKiemVaLoc() {
+        RoundedPanel thanh = new RoundedPanel(12, Color.WHITE);
+        thanh.setLayout(new BorderLayout(12, 0));
+        thanh.setBorder(new EmptyBorder(10, 14, 10, 18));
 
-        JPanel content = column();
-        partsTable.setRowHeight(49);
-        partsTable.setFont(Theme.font(Font.PLAIN, 11));
-        partsTable.getTableHeader().setFont(Theme.font(Font.PLAIN, 10));
-        partsTable.getTableHeader().setBackground(new Color(0xF6F7FA));
-        partsTable.getTableHeader().setPreferredSize(new Dimension(0, 36));
-        partsTable.setRowSelectionAllowed(false);
-        DefaultTableCellRenderer cell = new DefaultTableCellRenderer();
-        cell.setBorder(UI.pad(0, 8, 0, 8));
-        partsTable.setDefaultRenderer(Object.class, cell);
-        int[] widths = {190, 115, 120, 120, 170};
-        for (int i = 0; i < widths.length; i++) {
-            partsTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
-        }
-        addStack(content, UI.tableBlock(partsTable), 16);
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        left.setOpaque(false);
 
-        linkedTicket.setEditable(false);
-        linkedTicket.setBackground(Color.WHITE);
-        JPanel form = transparent(new GridLayout(2, 2, 14, 12));
-        form.add(fieldBlock("Phiếu sửa chữa liên kết", linkedTicket));
-        form.add(fieldBlock("Phụ tùng yêu cầu", requestedPart));
-        form.add(fieldBlock("Số lượng yêu cầu", quantity));
-        form.add(fieldBlock("Lý do yêu cầu", partReason));
-        addStack(content, form, 14);
+        txtTimKiem.setFont(Theme.font(Font.PLAIN, 12));
+        txtTimKiem.putClientProperty("JTextField.placeholderText", "Tìm theo biển số, mã phiếu, dịch vụ, khách...");
+        txtTimKiem.setPreferredSize(new Dimension(250, 34));
 
-        JPanel buttons = transparent(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        buttons.add(sendRequest);
-        buttons.add(shortage);
-        addStack(content, buttons, 0);
-        panel.add(content, BorderLayout.CENTER);
-        return panel;
+        cboTrangThai.setFont(Theme.font(Font.PLAIN, 12));
+        cboTrangThai.setPreferredSize(new Dimension(165, 34));
+
+        cboNgay.setFont(Theme.font(Font.PLAIN, 12));
+        cboNgay.setPreferredSize(new Dimension(135, 34));
+
+        left.add(txtTimKiem);
+        left.add(UI.label("Trạng thái:", Font.BOLD, 12, Theme.TEXT));
+        left.add(cboTrangThai);
+        left.add(UI.label("Ngày:", Font.BOLD, 12, Theme.TEXT));
+        left.add(cboNgay);
+
+        thanh.add(left, BorderLayout.WEST);
+        thanh.add(lblHienThiSoPhieu, BorderLayout.EAST);
+        return thanh;
     }
 
-    /**
-     * Khu vực cập nhật kết quả gồm tiến độ, thời gian bắt đầu, ghi chú
-     * và ba nút trạng thái: Đang sửa chữa, Chờ linh kiện, Hoàn tất.
-     */
-    private JPanel buildResultCard() {
-        RoundedPanel panel = card();
-        panel.add(heading("Cập nhật kết quả"), BorderLayout.NORTH);
+    private JPanel taoBangPhieuPhanCong() {
+        RoundedPanel card = new RoundedPanel(12, Color.WHITE);
+        card.setLayout(new BorderLayout(0, 12));
+        card.setBorder(new EmptyBorder(16, 18, 16, 18));
 
-        JPanel content = column();
+        JPanel head = new JPanel(new BorderLayout());
+        head.setOpaque(false);
+        head.add(UI.label("CÔNG VIỆC PHÂN CÔNG CỦA TÔI", Font.BOLD, 14, Theme.NAVY), BorderLayout.WEST);
+        card.add(head, BorderLayout.NORTH);
 
-        JPanel form = transparent(new GridLayout(1, 2, 16, 0));
-        percent.setEditable(false);
-        percent.setBackground(new Color(0xF6F7FA));
-        form.add(fieldBlock("Tiến độ phiếu sửa chữa", percent));
+        tblPhanCong.setRowHeight(38);
+        tblPhanCong.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        tblPhanCong.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
+        tblPhanCong.setShowVerticalLines(true);
+        tblPhanCong.getTableHeader().setPreferredSize(new Dimension(0, 34));
 
-        updatedAt.setEditable(false);
-        updatedAt.setBackground(new Color(0xF6F7FA));
-        form.add(fieldBlock("Thời gian bắt đầu", updatedAt));
-        addStack(content, form, 16);
-
-        note.setFont(Theme.font(Font.PLAIN, 12));
-        note.setForeground(Theme.TEXT);
-        note.setLineWrap(true);
-        note.setWrapStyleWord(true);
-        note.setBorder(UI.pad(10, 10, 10, 10));
-        note.getAccessibleContext().setAccessibleName("Kết quả và ghi chú kỹ thuật");
-        JScrollPane noteScroll = new JScrollPane(note);
-        noteScroll.setPreferredSize(new Dimension(0, 100));
-        addStack(content,
-                fieldBlock("Kết quả / ghi chú kỹ thuật (tối đa 500 ký tự)", noteScroll),
-                14);
-
-        addStack(content, infoBox(
-                "Database hiện quản lý trạng thái ở cấp phiếu sửa chữa: "
-                        + "Chờ sửa chữa, Đang sửa chữa, Chờ linh kiện và Hoàn thành. "
-                        + "Khi thiếu linh kiện, phiếu được tạm chuyển sang Chờ linh kiện; "
-                        + "khi có đủ linh kiện, chọn Đang sửa chữa để tiếp tục.",
-                true), 14);
-
-        // Ba nút cùng nằm trong khu vực Cập nhật kết quả.
-        JPanel statusButtons = transparent(new GridLayout(1, 3, 10, 0));
-        statusButtons.add(startWork);
-        statusButtons.add(waitingParts);
-        statusButtons.add(complete);
-        addStack(content, statusButtons, 10);
-
-        feedback.setFont(Theme.font(Font.PLAIN, 11));
-        addStack(content, feedback, 0);
-
-        panel.add(content, BorderLayout.CENTER);
-        return panel;
-    }
-
-    // ---------------------------------------------------------------------
-    // NẠP DỮ LIỆU TỪ SQL SERVER
-    // ---------------------------------------------------------------------
-
-    private void reloadFromDatabase(String maPhieuCanChon, boolean showError) {
-        String maKTV = Session.maNV();
-        if (maKTV == null || maKTV.isBlank()) {
-            tickets.clear();
-            selected = null;
-            showEmpty("Không xác định được nhân viên đăng nhập. Vui lòng đăng nhập lại.");
-            return;
+        int[] colWidths = {48, 150, 105, 150, 260, 105, 145};
+        for (int i = 0; i < colWidths.length; i++) {
+            tblPhanCong.getColumnModel().getColumn(i).setPreferredWidth(colWidths[i]);
         }
 
-        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-        try {
-            List<PhuTung> catalog = phuTungDao.findAll();
-            loadPartOptions(catalog);
+        DefaultTableCellRenderer center = new DefaultTableCellRenderer();
+        center.setHorizontalAlignment(SwingConstants.CENTER);
+        tblPhanCong.getColumnModel().getColumn(0).setCellRenderer(center);
 
-            List<CongViecKTVDao.TicketRow> rows = congViecDao.findByTechnician(maKTV);
-            tickets.clear();
-            for (CongViecKTVDao.TicketRow row : rows) {
-                Ticket ticket = new Ticket(row);
-                ticket.items.addAll(congViecDao.findWorkItems(row.maPhieuSC()));
-                ticket.parts.addAll(congViecDao.findPartsByRepair(row.maPhieuSC()));
-                tickets.add(ticket);
-            }
-
-            rebuildTicketList();
-            Ticket target = null;
-            if (maPhieuCanChon != null) {
-                target = tickets.stream()
-                        .filter(t -> t.row.maPhieuSC().equals(maPhieuCanChon))
-                        .findFirst().orElse(null);
-            }
-            if (target == null && selected != null) {
-                String oldId = selected.row.maPhieuSC();
-                target = tickets.stream()
-                        .filter(t -> t.row.maPhieuSC().equals(oldId))
-                        .findFirst().orElse(null);
-            }
-            if (target == null && !tickets.isEmpty()) {
-                target = tickets.get(0);
-            }
-
-            if (target == null) {
-                selected = null;
-                showEmpty("Hiện chưa có phiếu sửa chữa nào được phân công cho bạn.");
-            } else {
-                selectTicket(target);
-            }
-        } catch (Exception ex) {
-            if (showError) {
-                Msg.error(this,
-                        "Không thể tải dữ liệu công việc từ CSDL.\n" + errorMessage(ex));
-            }
-            tickets.clear();
-            selected = null;
-            showEmpty("Không thể tải dữ liệu từ GaraTechDB.");
-        } finally {
-            setCursor(Cursor.getDefaultCursor());
-        }
-    }
-
-    private void loadPartOptions(List<PhuTung> catalog) {
-        DefaultComboBoxModel<PartOption> model = new DefaultComboBoxModel<>();
-        for (PhuTung pt : catalog) {
-            model.addElement(new PartOption(
-                    pt.getMaPhuTung(), pt.getTenPhuTung(),
-                    pt.getDonViTinh(), pt.getSoLuongTon()));
-        }
-        requestedPart.setModel(model);
-        requestedPart.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(
-                    JList<?> list, Object value, int index,
-                    boolean isSelected, boolean cellHasFocus) {
-                JLabel label = (JLabel) super.getListCellRendererComponent(
-                        list, value, index, isSelected, cellHasFocus);
-                if (value instanceof PartOption option) {
-                    label.setText(option.toString());
-                }
-                return label;
+        tblPhanCong.getColumnModel().getColumn(2).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
+                Component comp = super.getTableCellRendererComponent(t, v, s, f, r, c);
+                setFont(Theme.font(Font.BOLD, 12));
+                return comp;
             }
         });
+
+        tblPhanCong.getColumnModel().getColumn(6).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable t, Object v, boolean s, boolean f, int r, int c) {
+                String text = v != null ? v.toString() : "";
+                StatusBadge badge = new StatusBadge(text);
+                JPanel p = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 5));
+                p.setBackground(s ? Theme.YELLOW_SOFT : Color.WHITE);
+                p.add(badge);
+                return p;
+            }
+        });
+
+        JScrollPane sp = new JScrollPane(tblPhanCong);
+        sp.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+        sp.setPreferredSize(new Dimension(0, 268));
+        sp.getViewport().setBackground(Color.WHITE);
+        card.add(sp, BorderLayout.CENTER);
+
+        JPanel pPhanTrang = new JPanel(new BorderLayout());
+        pPhanTrang.setOpaque(false);
+        pPhanTrang.add(lblTrangInfo, BorderLayout.WEST);
+
+        JPanel pNav = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        pNav.setOpaque(false);
+        for (JButton b : new JButton[]{btnTrangDau, btnTrangTruoc, btnTrangSau, btnTrangCuoi}) {
+            b.setPreferredSize(new Dimension(b.getText().length() <= 2 ? 42 : 76, 30));
+        }
+        pNav.add(btnTrangDau);
+        pNav.add(btnTrangTruoc);
+        pNav.add(lblSoTrang);
+        pNav.add(btnTrangSau);
+        pNav.add(btnTrangCuoi);
+        pPhanTrang.add(pNav, BorderLayout.EAST);
+        card.add(pPhanTrang, BorderLayout.SOUTH);
+
+        return card;
     }
 
-    private void selectTicket(Ticket ticket) {
-        if (ticket == null) return;
-        if (selected != null && selected != ticket && isWorking(selected)) {
-            String oldNote = selected.row.ghiChuKyThuat() == null
-                    ? "" : selected.row.ghiChuKyThuat();
-            if (!Objects.equals(note.getText().trim(), oldNote)
-                    && !Msg.confirm(this,
-                    "Ghi chú của phiếu " + selected.row.maPhieuSC()
-                            + " chưa được lưu. Bạn có muốn bỏ qua thay đổi này không?")) {
-                return;
+    private JPanel taoKhungChiTietVaTienDo() {
+        RoundedPanel card = new RoundedPanel(12, Color.WHITE);
+        card.setLayout(new BorderLayout(0, 10));
+        card.setBorder(new EmptyBorder(16, 18, 16, 18));
+
+        JPanel noiDung = new JPanel();
+        noiDung.setOpaque(false);
+        noiDung.setLayout(new BoxLayout(noiDung, BoxLayout.Y_AXIS));
+
+        JPanel dau = new JPanel(new BorderLayout(8, 0));
+        dau.setOpaque(false);
+        dau.setAlignmentX(LEFT_ALIGNMENT);
+        dau.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+
+        JPanel traiDau = new JPanel();
+        traiDau.setOpaque(false);
+        traiDau.setLayout(new BoxLayout(traiDau, BoxLayout.Y_AXIS));
+        traiDau.add(lblMaPhieuChiTiet);
+        traiDau.add(UI.label("Chi tiết hạng mục & cập nhật tiến độ thi công", Font.PLAIN, 11, Theme.MUTED));
+
+        JPanel phaiDau = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 2));
+        phaiDau.setOpaque(false);
+        phaiDau.add(badgeTrangThaiChiTiet);
+
+        dau.add(traiDau, BorderLayout.CENTER);
+        dau.add(phaiDau, BorderLayout.EAST);
+        noiDung.add(dau);
+        noiDung.add(Box.createVerticalStrut(10));
+
+        RoundedPanel khungXe = new RoundedPanel(8, new Color(0xF8FAFD));
+        khungXe.borderColor(Theme.BORDER);
+        khungXe.setLayout(new BorderLayout(8, 0));
+        khungXe.setBorder(new EmptyBorder(8, 12, 8, 12));
+        khungXe.setAlignmentX(LEFT_ALIGNMENT);
+        khungXe.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
+
+        JPanel xeTrai = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        xeTrai.setOpaque(false);
+        xeTrai.add(UI.label("Biển số:", Font.PLAIN, 11, Theme.MUTED));
+        xeTrai.add(lblBienSoChiTiet);
+
+        JPanel xePhai = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        xePhai.setOpaque(false);
+        xePhai.add(UI.label("Xe:", Font.PLAIN, 11, Theme.MUTED));
+        xePhai.add(lblMauXeChiTiet);
+
+        khungXe.add(xeTrai, BorderLayout.WEST);
+        khungXe.add(xePhai, BorderLayout.EAST);
+        noiDung.add(khungXe);
+        noiDung.add(Box.createVerticalStrut(8));
+
+        lblHangMucDuocGiao.setAlignmentX(LEFT_ALIGNMENT);
+        noiDung.add(lblHangMucDuocGiao);
+        noiDung.add(Box.createVerticalStrut(10));
+
+        noiDung.add(mucTieuDe("KIỂM TRA & CHẨN ĐOÁN LỖI XE"));
+        noiDung.add(Box.createVerticalStrut(6));
+        noiDung.add(nhanNho("Triệu chứng / yêu cầu ban đầu khi tiếp nhận:"));
+        noiDung.add(Box.createVerticalStrut(4));
+
+        txtTrieuChungBanDau.setEditable(false);
+        txtTrieuChungBanDau.setBackground(new Color(0xF8FAFD));
+        txtTrieuChungBanDau.setLineWrap(true);
+        txtTrieuChungBanDau.setWrapStyleWord(true);
+        txtTrieuChungBanDau.setFont(Theme.font(Font.PLAIN, 12));
+        txtTrieuChungBanDau.setBorder(new EmptyBorder(6, 8, 6, 8));
+        JScrollPane spTc = new JScrollPane(txtTrieuChungBanDau);
+        spTc.setAlignmentX(LEFT_ALIGNMENT);
+        spTc.setPreferredSize(new Dimension(0, 48));
+        spTc.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
+        spTc.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+        noiDung.add(spTc);
+        noiDung.add(Box.createVerticalStrut(8));
+
+        btnMoKiemTraBaoGia.setAlignmentX(LEFT_ALIGNMENT);
+        btnMoKiemTraBaoGia.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+        btnMoKiemTraBaoGia.setVisible(false);
+        noiDung.add(btnMoKiemTraBaoGia);
+        noiDung.add(Box.createVerticalStrut(8));
+
+        noiDung.add(nhanNho("Kết luận chẩn đoán của KTV kiểm tra:"));
+        noiDung.add(Box.createVerticalStrut(4));
+
+        txtKetLuanChanDoan.setEditable(false);
+        txtKetLuanChanDoan.setBackground(new Color(0xF8FAFD));
+        txtKetLuanChanDoan.setLineWrap(true);
+        txtKetLuanChanDoan.setWrapStyleWord(true);
+        txtKetLuanChanDoan.setFont(Theme.font(Font.PLAIN, 12));
+        txtKetLuanChanDoan.setBorder(new EmptyBorder(6, 8, 6, 8));
+        JScrollPane spKl = new JScrollPane(txtKetLuanChanDoan);
+        spKl.setAlignmentX(LEFT_ALIGNMENT);
+        spKl.setPreferredSize(new Dimension(0, 50));
+        spKl.setMaximumSize(new Dimension(Integer.MAX_VALUE, 54));
+        spKl.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+        noiDung.add(spKl);
+        noiDung.add(Box.createVerticalStrut(12));
+
+        noiDung.add(mucTieuDe("CẬP NHẬT TIẾN ĐỘ CA SỬA"));
+        noiDung.add(Box.createVerticalStrut(8));
+
+        JPanel hangNutTienDo = new JPanel(new GridLayout(1, 3, 8, 0));
+        hangNutTienDo.setOpaque(false);
+        hangNutTienDo.setAlignmentX(LEFT_ALIGNMENT);
+        hangNutTienDo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+        hangNutTienDo.add(btnBatDauSua);
+        hangNutTienDo.add(btnChoLinhKien);
+        hangNutTienDo.add(btnHoanThanhSua);
+        noiDung.add(hangNutTienDo);
+        noiDung.add(Box.createVerticalStrut(8));
+
+        noiDung.add(nhanNho("Ghi chú thực hiện hạng mục:"));
+        noiDung.add(Box.createVerticalStrut(4));
+
+        JPanel dongGhiChu = new JPanel(new BorderLayout(6, 0));
+        dongGhiChu.setOpaque(false);
+        dongGhiChu.setAlignmentX(LEFT_ALIGNMENT);
+        dongGhiChu.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
+
+        txtGhiChuThiCong.setLineWrap(true);
+        txtGhiChuThiCong.setWrapStyleWord(true);
+        txtGhiChuThiCong.setFont(Theme.font(Font.PLAIN, 12));
+        txtGhiChuThiCong.setBorder(new EmptyBorder(6, 8, 6, 8));
+        JScrollPane spGc = new JScrollPane(txtGhiChuThiCong);
+        spGc.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+
+        JPanel cumNutGc = new JPanel(new GridLayout(1, 2, 4, 0));
+        cumNutGc.setOpaque(false);
+        btnLuuGhiChu.setPreferredSize(new Dimension(56, 36));
+        btnTuyChonGhiChu.setPreferredSize(new Dimension(38, 36));
+        cumNutGc.add(btnLuuGhiChu);
+        cumNutGc.add(btnTuyChonGhiChu);
+
+        JPanel wrapNutGc = new JPanel(new BorderLayout());
+        wrapNutGc.setOpaque(false);
+        wrapNutGc.add(cumNutGc, BorderLayout.NORTH);
+
+        dongGhiChu.add(spGc, BorderLayout.CENTER);
+        dongGhiChu.add(wrapNutGc, BorderLayout.EAST);
+        noiDung.add(dongGhiChu);
+        noiDung.add(Box.createVerticalStrut(12));
+
+        JPanel dongVatTu = new JPanel(new BorderLayout());
+        dongVatTu.setOpaque(false);
+        dongVatTu.setAlignmentX(LEFT_ALIGNMENT);
+        dongVatTu.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+        dongVatTu.add(mucTieuDe("VẬT TƯ & PHỤ TÙNG SỬ DỤNG"), BorderLayout.WEST);
+        dongVatTu.add(btnYeuCauPhuTung, BorderLayout.EAST);
+        noiDung.add(dongVatTu);
+        noiDung.add(Box.createVerticalStrut(6));
+
+        tblPhuTungSuDung.setRowHeight(30);
+        tblPhuTungSuDung.getTableHeader().setPreferredSize(new Dimension(0, 30));
+        tblPhuTungSuDung.getColumnModel().getColumn(0).setMaxWidth(34);
+        tblPhuTungSuDung.getColumnModel().getColumn(2).setPreferredWidth(70);
+        tblPhuTungSuDung.getColumnModel().getColumn(3).setMaxWidth(45);
+        tblPhuTungSuDung.getColumnModel().getColumn(4).setPreferredWidth(92);
+
+        JScrollPane spPt = new JScrollPane(tblPhuTungSuDung);
+        spPt.setPreferredSize(new Dimension(0, 120));
+        spPt.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+        spPt.getViewport().setBackground(Color.WHITE);
+
+        card.add(noiDung, BorderLayout.NORTH);
+        card.add(spPt, BorderLayout.CENTER);
+        return card;
+    }
+
+    public void lamMoiDuLieu(String khoaUuTien) {
+        String maKtv = Session.maNV();
+        dsGoc.clear();
+        if (maKtv != null && !maKtv.isBlank()) {
+            try {
+                dsGoc.addAll(congViecDao.findServiceTasksByTechnician(maKtv));
+            } catch (Exception ex) {
+                Msg.error(this, "Không thể tải dữ liệu phân công: " + ex.getMessage());
             }
         }
-
-        selected = ticket;
-        loading = true;
-        try {
-            CongViecKTVDao.TicketRow row = ticket.row;
-            detailTitle.setText("Chi tiết sửa chữa · " + row.maPhieuSC());
-            customer.setText(nullToDash(row.tenKhach()) + " · " + nullToDash(row.bienSo())
-                    + (row.soDienThoai() == null ? "" : " · " + row.soDienThoai()));
-            car.setText(nullToDash(row.thongTinXe()) + " · ODO "
-                    + formatNumber(row.odo()) + " km");
-            lastVisit.setText("Tiếp nhận " + formatTime(row.thoiGianTiepNhan())
-                    + " · " + row.maPhieuTN());
-            state.setText(row.trangThai());
-            state.setOpaque(true);
-            state.setFont(Theme.font(Font.BOLD, 11));
-            state.setBorder(UI.pad(5, 8, 5, 8));
-            Color[] colors = Theme.statusColors(row.trangThai());
-            state.setBackground(colors[0]);
-            state.setForeground(colors[1]);
-
-            String diagnosticText = "Tình trạng ban đầu: "
-                    + nullToDash(row.tinhTrangBanDau())
-                    + "\nYêu cầu khách hàng: "
-                    + nullToDash(row.yeuCauKhachHang());
-            diagnosis.setText("<html>" + escapeHtml(diagnosticText)
-                    .replace("\n", "<br>") + "</html>");
-
-            linkedTicket.setText(row.maPhieuSC());
-            percent.setText(ticket.tienDo() + "%");
-            updatedAt.setText(row.thoiGianBatDau() == null
-                    ? "Chưa bắt đầu" : formatTime(row.thoiGianBatDau()));
-            note.setText(row.ghiChuKyThuat() == null ? "" : row.ghiChuKyThuat());
-            note.setCaretPosition(0);
-            rebuildChecklist();
-            rebuildParts();
-            rebuildTicketList();
-            feedback.setForeground(Theme.MUTED);
-            feedback.setText(isWorking(ticket)
-                    ? "Dữ liệu đang được đồng bộ từ CSDL."
-                    : "Phiếu ở chế độ chỉ xem hoặc chờ bắt đầu.");
-        } finally {
-            loading = false;
-        }
-        updateButtons();
-        revalidate();
-        repaint();
+        apDungBoLoc(khoaUuTien);
     }
 
-    private void rebuildChecklist() {
-        checklist.removeAll();
+    private void apDungBoLoc(String khoaUuTien) {
+        String kw = txtTimKiem.getText() == null ? "" : txtTimKiem.getText().trim().toLowerCase(Locale.ROOT);
+        int ttIdx = cboTrangThai.getSelectedIndex();
+        String ttLoc = ttIdx <= 1 ? null : (String) cboTrangThai.getSelectedItem();
+        int ngayIdx = cboNgay.getSelectedIndex();
+        LocalDate homNay = LocalDate.now();
 
-        if (selected == null || selected.items.isEmpty()) {
-            addStack(checklist, muted("Phiếu chưa có dịch vụ hoặc linh kiện chi tiết."), 0);
-            return;
-        }
+        String oldKey = khoaUuTien != null ? khoaUuTien
+                : (caDangChon != null ? caDangChon.khoaDong() : null);
 
-        for (CongViecKTVDao.WorkItemRow item : selected.items) {
-            JPanel row = transparent(new BorderLayout(0, 0));
-            row.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
-                    UI.pad(10, 0, 11, 0)));
-
-            JPanel labels = column();
-            labels.add(UI.label(item.tenHangMuc(), Font.BOLD, 12, Theme.TEXT));
-
-            String description = item.loaiHangMuc()
-                    + " · Số lượng: " + item.soLuong()
-                    + (item.ghiChu() == null || item.ghiChu().isBlank()
-                    ? "" : " · " + item.ghiChu());
-            labels.add(small(description));
-            row.add(labels, BorderLayout.CENTER);
-            addStack(checklist, row, 0);
-        }
-    }
-
-    private void rebuildParts() {
-        partsModel.setRowCount(0);
-        if (selected == null) return;
-
-        for (CongViecKTVDao.PartRow part : selected.parts) {
-            String requestedText = part.soLuongYeuCau()
-                    + " " + nullToDash(part.donViTinh());
-            String issuedText = part.soLuongDaXuat() > 0
-                    ? part.soLuongDaXuat() + " " + nullToDash(part.donViTinh())
-                    : "Chưa xuất";
-            String reference = part.maPhieuXK() + " · " + part.trangThaiPhieu();
-            partsModel.addRow(new Object[]{
-                    part.maPhuTung() + " · " + part.tenPhuTung(),
-                    requestedText,
-                    issuedText,
-                    "Chưa theo dõi",
-                    reference
-            });
-        }
-    }
-
-    private void rebuildTicketList() {
-        ticketList.removeAll();
-        listTitle.setText("Công việc của tôi · " + tickets.size());
-
-        for (Ticket ticket : tickets) {
-            CongViecKTVDao.TicketRow row = ticket.row;
-            JPanel item = column();
-            item.setBorder(UI.pad(0, 0, 18, 0));
-            if (ticket == selected) {
-                JLabel tag = UI.label("Đang chọn", Font.PLAIN, 11, Theme.WARN);
-                tag.setOpaque(true);
-                tag.setBackground(Theme.YELLOW_SOFT);
-                tag.setBorder(UI.pad(4, 7, 4, 7));
-                item.add(tag);
-                item.add(Box.createVerticalStrut(12));
-            }
-            item.add(UI.label(row.bienSo(), Font.BOLD,
-                    ticket == selected ? 20 : 17, Theme.TEXT));
-            item.add(Box.createVerticalStrut(8));
-            item.add(UI.label(row.maPhieuSC(), Font.PLAIN, 12, Theme.INFO));
-            item.add(Box.createVerticalStrut(8));
-            item.add(UI.label(row.tenKhach() + " · " + row.thongTinXe(),
-                    Font.PLAIN, 11, Theme.TEXT));
-            item.add(Box.createVerticalStrut(10));
-            item.add(small(row.trangThai() + " · " + ticket.tienDo() + "%"));
-
-            JProgressBar bar = new JProgressBar(0, 100);
-            bar.setValue(ticket.tienDo());
-            bar.setForeground(Theme.YELLOW);
-            bar.setBackground(Theme.TRACK);
-            bar.setBorderPainted(false);
-            bar.setPreferredSize(new Dimension(0, 5));
-            bar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 5));
-            item.add(bar);
-            item.add(Box.createVerticalStrut(10));
-            item.add(small("Dự kiến: " + formatTime(row.thoiGianDuKien())));
-
-            installClick(item, () -> selectTicket(ticket));
-            addStack(ticketList, item, 0);
-        }
-        ticketList.revalidate();
-        ticketList.repaint();
-    }
-
-    // ---------------------------------------------------------------------
-    // NGHIỆP VỤ: BẮT ĐẦU, CHECKLIST, GHI CHÚ, CHỜ LINH KIỆN, HOÀN TẤT
-    // ---------------------------------------------------------------------
-
-    private void startSelectedWork() {
-        if (selected == null
-                || !(CHO_SUA.equals(selected.row.trangThai())
-                || CHO_LINH_KIEN.equals(selected.row.trangThai()))) {
-            return;
-        }
-
-        String action = CHO_LINH_KIEN.equals(selected.row.trangThai())
-                ? "Tiếp tục sửa chữa sau khi đã có linh kiện cho phiếu "
-                : "Bắt đầu sửa chữa phiếu ";
-        if (!Msg.confirm(this, action + selected.row.maPhieuSC() + "?")) {
-            return;
-        }
-
-        String maPhieu = selected.row.maPhieuSC();
-        try {
-            boolean updated = congViecDao.startWork(maPhieu, Session.maNV());
-            if (!updated) {
-                throw new SQLException(
-                        "Phiếu không còn ở trạng thái Chờ sửa chữa/Chờ linh kiện "
-                                + "hoặc không thuộc kỹ thuật viên này.");
-            }
-            reloadFromDatabase(maPhieu, true);
-            Msg.info(this, "Phiếu đã chuyển sang Đang sửa chữa.");
-        } catch (Exception ex) {
-            Msg.error(this, errorMessage(ex));
-        }
-    }
-
-    /** Chuyển trạng thái toàn bộ phiếu sang CHO_LINH_KIEN theo schema mới. */
-    private void markSelectedItemWaitingForParts() {
-        if (selected == null || !DANG_SUA_CHUA.equals(selected.row.trangThai())) {
-            return;
-        }
-
-        if (!Msg.confirm(this,
-                "Chuyển phiếu " + selected.row.maPhieuSC()
-                        + " sang trạng thái Chờ linh kiện?")) {
-            return;
-        }
-
-        String maPhieu = selected.row.maPhieuSC();
-        try {
-            boolean updated = congViecDao.markWaitingForParts(
-                    maPhieu, Session.maNV());
-            if (!updated) {
-                throw new SQLException(
-                        "Không thể chuyển phiếu sang Chờ linh kiện. "
-                                + "Phiếu có thể đã thay đổi trạng thái hoặc không thuộc bạn.");
+        dsHienThi.clear();
+        for (CongViecKTVDao.ServiceTaskRow r : dsGoc) {
+            if (ttIdx == 0) {
+                String tt = r.trangThaiDichVu();
+                if (!DANG_SUA_CHUA.equals(tt) && !CHO_SUA.equals(tt)) continue;
+            } else if (ttLoc != null && !ttLoc.equals(r.trangThaiDichVu())) {
+                continue;
             }
 
-            reloadFromDatabase(maPhieu, true);
-            feedback.setForeground(Theme.SUCCESS);
-            feedback.setText("Phiếu đã được lưu trạng thái Chờ linh kiện vào CSDL.");
-            Msg.info(this, "Phiếu đã chuyển sang Chờ linh kiện.");
-        } catch (Exception ex) {
-            Msg.error(this, errorMessage(ex));
-            reloadFromDatabase(maPhieu, false);
+            LocalDateTime moc = r.thoiGianTiepNhan();
+            if (ngayIdx == 1) {
+                if (moc == null || !moc.toLocalDate().equals(homNay)) continue;
+            } else if (ngayIdx == 2) {
+                if (moc == null || moc.toLocalDate().isBefore(homNay.minusDays(6))) continue;
+            }
+
+            if (!kw.isEmpty()) {
+                String gop = (nullToEmpty(r.maPhieuSC()) + " " + nullToEmpty(r.bienSo()) + " "
+                        + nullToEmpty(r.thongTinXe()) + " " + nullToEmpty(r.tenKhach()) + " "
+                        + nullToEmpty(r.tenDichVu())).toLowerCase(Locale.ROOT);
+                if (!gop.contains(kw)) continue;
+            }
+            dsHienThi.add(r);
         }
+
+        lblHienThiSoPhieu.setText("Tổng: " + dsHienThi.size() + " công việc");
+        totalPages = Math.max(1, (int) Math.ceil((double) dsHienThi.size() / PAGE_SIZE));
+
+        if (khoaUuTien != null) {
+            for (int i = 0; i < dsHienThi.size(); i++) {
+                if (khoaUuTien.equals(dsHienThi.get(i).khoaDong())) {
+                    currentPage = (i / PAGE_SIZE) + 1;
+                    break;
+                }
+            }
+        } else {
+            currentPage = 1;
+        }
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        hienThiTrangHienTai(oldKey);
     }
 
-    private void saveUpdate() {
-        if (selected == null || !isWorking(selected)) return;
+    private void hienThiTrangHienTai(String preferredKey) {
+        int total = dsHienThi.size();
+        totalPages = Math.max(1, (int) Math.ceil((double) total / PAGE_SIZE));
+        if (currentPage < 1) currentPage = 1;
+        if (currentPage > totalPages) currentPage = totalPages;
 
-        String content = note.getText() == null ? "" : note.getText().trim();
-        if (content.length() > 500) {
-            Msg.error(this, "Ghi chú kỹ thuật không được vượt quá 500 ký tự.");
-            return;
-        }
+        int from = (currentPage - 1) * PAGE_SIZE;
+        int to = Math.min(from + PAGE_SIZE, total);
 
+        loadingSelection = true;
         try {
-            boolean updated = congViecDao.saveTechnicalNote(
-                    selected.row.maPhieuSC(), Session.maNV(), content);
-            if (!updated) {
-                throw new SQLException(
-                        "Không thể lưu ghi chú. Phiếu có thể đã đổi trạng thái.");
-            }
-            feedback.setForeground(Theme.SUCCESS);
-            feedback.setText("Đã lưu ghi chú kỹ thuật vào CSDL.");
-        } catch (Exception ex) {
-            Msg.error(this, errorMessage(ex));
-        }
-    }
-
-    /** Hoàn tất thi công: schema mới chuyển trực tiếp phiếu sang HOAN_TAT. */
-    private void submitForInspection() {
-        if (selected == null || !DANG_SUA_CHUA.equals(selected.row.trangThai())) {
-            return;
-        }
-        if (note.getText().trim().isBlank()) {
-            Msg.error(this, "Vui lòng nhập kết quả/ghi chú kỹ thuật trước khi hoàn tất.");
-            return;
-        }
-        if (!Msg.confirm(this,
-                "Xác nhận hoàn tất phiếu " + selected.row.maPhieuSC()
-                        + "? Phiếu sẽ chuyển sang trạng thái HOAN_TAT.")) {
-            return;
-        }
-
-        String maPhieu = selected.row.maPhieuSC();
-        try {
-            boolean updated = congViecDao.submitForInspection(
-                    maPhieu, Session.maNV(), note.getText());
-            if (!updated) {
-                throw new SQLException(
-                        "Không thể hoàn tất phiếu. Kiểm tra phiếu có dịch vụ/linh kiện "
-                                + "và đang ở trạng thái Đang sửa chữa hay không.");
-            }
-            reloadFromDatabase(maPhieu, true);
-            Msg.info(this, "Đã hoàn tất sửa chữa. Trạng thái phiếu: HOAN_TAT.");
-        } catch (Exception ex) {
-            Msg.error(this, errorMessage(ex));
-        }
-    }
-
-    // ---------------------------------------------------------------------
-    // NGHIỆP VỤ: YÊU CẦU / BÁO THIẾU PHỤ TÙNG
-    // ---------------------------------------------------------------------
-
-    private void sendPartsRequest(boolean isShortage) {
-        if (selected == null || !isWorking(selected)) return;
-
-        PartOption part = (PartOption) requestedPart.getSelectedItem();
-        if (part == null) {
-            Msg.error(this, "CSDL chưa có danh mục phụ tùng để chọn.");
-            return;
-        }
-
-        final int qty;
-        try {
-            String raw = quantity.getText().trim();
-            if (!raw.matches("[1-9][0-9]*")) {
-                throw new NumberFormatException();
-            }
-            qty = Integer.parseInt(raw);
-            if (qty <= 0) {
-                throw new NumberFormatException();
-            }
-        } catch (NumberFormatException ex) {
-            Msg.error(this,
-                    "Số lượng phải là số nguyên dương, ví dụ 1 hoặc 2.");
-            return;
-        }
-
-        String reason = partReason.getText() == null
-                ? "" : partReason.getText().trim();
-        if (reason.isBlank()) {
-            Msg.error(this, "Vui lòng nhập lý do yêu cầu phụ tùng.");
-            return;
-        }
-        if (isShortage && !reason.toLowerCase().contains("thiếu")) {
-            reason = "Báo thiếu phụ tùng: " + reason;
-        }
-
-        String confirmText = (isShortage
-                ? "Gửi báo thiếu phụ tùng " : "Gửi yêu cầu kho ")
-                + part.tenPhuTung() + " · Số lượng: " + qty + " "
-                + part.donViTinh()
-                + "?\nPhiếu yêu cầu sẽ ở trạng thái Chờ xác nhận; tồn kho chưa bị trừ.";
-        if (!Msg.confirm(this, confirmText)) return;
-
-        try {
-            List<YeuCauPhuTungService.ChiTietYeuCauInput> details = List.of(
-                    new YeuCauPhuTungService.ChiTietYeuCauInput(
-                            part.maPhuTung(), qty, reason));
-
-            String maPhieuXK = yeuCauService.guiYeuCauXuatPhuTung(
-                    selected.row.maPhieuSC(), Session.maNV(), reason, details);
-            String maPhieuSC = selected.row.maPhieuSC();
-            reloadFromDatabase(maPhieuSC, true);
-            feedback.setForeground(Theme.SUCCESS);
-            feedback.setText(
-                    "Đã ghi yêu cầu " + maPhieuXK + " vào CSDL · Chờ xác nhận.");
-            Msg.info(this,
-                    "Gửi yêu cầu phụ tùng thành công.\nMã phiếu xuất kho: "
-                            + maPhieuXK
-                            + "\nTrạng thái: Chờ xác nhận."
-                            + "\nTồn kho chỉ được trừ khi kho duyệt.");
-        } catch (Exception ex) {
-            Msg.error(this, errorMessage(ex));
-        }
-    }
-
-    // ---------------------------------------------------------------------
-    // LỊCH SỬ XE, TRẠNG THÁI NÚT VÀ TRẠNG THÁI RỖNG
-    // ---------------------------------------------------------------------
-
-    private void showHistory() {
-        if (selected == null) return;
-
-        try {
-            List<CongViecKTVDao.HistoryRow> historyRows =
-                    congViecDao.findVehicleHistory(
-                            selected.row.bienSo(), selected.row.maPhieuSC());
-            StringBuilder text = new StringBuilder("LỊCH SỬ XE ")
-                    .append(selected.row.bienSo()).append("\n\n");
-
-            if (historyRows.isEmpty()) {
-                text.append("Chưa có phiếu sửa chữa trước đó trong CSDL.");
-            } else {
-                for (CongViecKTVDao.HistoryRow row : historyRows) {
-                    text.append(row.maPhieuSC()).append(" · ")
-                            .append(row.trangThai()).append(" · ")
-                            .append(formatTime(row.thoiGian())).append("\n")
-                            .append("Yêu cầu: ")
-                            .append(nullToDash(row.yeuCau())).append("\n\n");
+            modelBangPhanCong.setRowCount(0);
+            int targetRow = -1;
+            for (int i = from; i < to; i++) {
+                CongViecKTVDao.ServiceTaskRow r = dsHienThi.get(i);
+                String mauXe = r.thongTinXe() != null && r.thongTinXe().contains("·")
+                        ? r.thongTinXe().substring(0, r.thongTinXe().indexOf('·')).trim()
+                        : nullToDash(r.thongTinXe());
+                String tg = r.thoiGianDuKien() != null ? r.thoiGianDuKien().format(SHORT_DT)
+                        : (r.thoiGianTiepNhan() != null ? r.thoiGianTiepNhan().format(SHORT_DT) : "—");
+                String tenHm = r.tenDichVu() + (r.soLuong() > 1 ? " (x" + r.soLuong() + ")" : "");
+                modelBangPhanCong.addRow(new Object[]{
+                        i + 1,
+                        r.maPhieuSC(),
+                        r.bienSo(),
+                        mauXe,
+                        tenHm,
+                        tg,
+                        r.trangThaiDichVu()
+                });
+                if (preferredKey != null && preferredKey.equals(r.khoaDong())) {
+                    targetRow = i - from;
                 }
             }
 
-            JTextArea area = new JTextArea(text.toString());
-            area.setEditable(false);
-            area.setLineWrap(true);
-            area.setWrapStyleWord(true);
-            area.setFont(Theme.font(Font.PLAIN, 13));
-            area.setBorder(UI.pad(14, 14, 14, 14));
-            JScrollPane scroll = new JScrollPane(area);
-            scroll.setPreferredSize(new Dimension(540, 300));
-            JOptionPane.showMessageDialog(
-                    this, scroll, "Lịch sử xe", JOptionPane.PLAIN_MESSAGE);
-        } catch (SQLException ex) {
-            Msg.error(this,
-                    "Không thể tải lịch sử xe.\n" + errorMessage(ex));
+            if (total == 0) {
+                lblTrangInfo.setText("Không có công việc phù hợp");
+            } else {
+                lblTrangInfo.setText(String.format("Hiển thị %d–%d / %d công việc", from + 1, to, total));
+            }
+            lblSoTrang.setText(currentPage + " / " + totalPages);
+            btnTrangDau.setEnabled(currentPage > 1);
+            btnTrangTruoc.setEnabled(currentPage > 1);
+            btnTrangSau.setEnabled(currentPage < totalPages);
+            btnTrangCuoi.setEnabled(currentPage < totalPages);
+
+            if (targetRow < 0 && to > from) targetRow = 0;
+            if (targetRow >= 0) {
+                tblPhanCong.setRowSelectionInterval(targetRow, targetRow);
+                hienThiChiTiet(dsHienThi.get(from + targetRow));
+            } else {
+                hienThiChiTiet(null);
+            }
+        } finally {
+            loadingSelection = false;
         }
     }
 
-    private void updateButtons() {
-        if (loading) return;
+    private void hienThiChiTiet(CongViecKTVDao.ServiceTaskRow row) {
+        this.caDangChon = row;
+        modelBangPhuTung.setRowCount(0);
 
-        boolean working = selected != null && isWorking(selected);
-        boolean canStart = selected != null
-                && (CHO_SUA.equals(selected.row.trangThai())
-                || CHO_LINH_KIEN.equals(selected.row.trangThai()));
-        boolean canWaitForParts = selected != null
-                && DANG_SUA_CHUA.equals(selected.row.trangThai());
-        boolean canComplete = selected != null
-                && DANG_SUA_CHUA.equals(selected.row.trangThai());
+        if (row == null) {
+            lblMaPhieuChiTiet.setText("PHIẾU: —");
+            badgeTrangThaiChiTiet.setStatus("CHƯA CHỌN");
+            lblBienSoChiTiet.setText("—");
+            lblMauXeChiTiet.setText("—");
+            lblHangMucDuocGiao.setText("Hạng mục được giao: —");
+            txtTrieuChungBanDau.setText("");
+            txtKetLuanChanDoan.setText("");
+            txtGhiChuThiCong.setText("");
+            btnMoKiemTraBaoGia.setVisible(false);
+            capNhatNut(null, null);
+            return;
+        }
 
-        startWork.setEnabled(canStart);
-        waitingParts.setEnabled(canWaitForParts);
-        complete.setEnabled(canComplete && !note.getText().isBlank());
+        lblMaPhieuChiTiet.setText("PHIẾU: " + row.maPhieuSC());
+        badgeTrangThaiChiTiet.setStatus(row.trangThaiDichVu());
+        lblBienSoChiTiet.setText(nullToDash(row.bienSo()));
+        lblMauXeChiTiet.setText(nullToDash(row.thongTinXe()) + String.format(" · %,.0f km", row.odo()));
 
-        percent.setEditable(false);
-        note.setEditable(working);
-        requestedPart.setEnabled(working);
-        quantity.setEditable(working);
-        partReason.setEditable(working);
-        sendRequest.setEnabled(working);
-        shortage.setEnabled(working);
-        requestLink.setEnabled(working);
-        saveProgress.setEnabled(working);
+        String progressNote = row.tongDichVuTrenPhieu() > 0
+                ? String.format(" · Tiến độ xe: %d/%d dịch vụ xong", row.soDichVuHoanTat(), row.tongDichVuTrenPhieu())
+                : "";
+        lblHangMucDuocGiao.setText("Hạng mục giao cho bạn: " + row.tenDichVu()
+                + (row.soLuong() > 1 ? " (SL: " + row.soLuong() + ")" : "") + progressNote);
+
+        String tc = "Yêu cầu: " + nullToDash(row.yeuCauKhachHang())
+                + "\nTình trạng tiếp nhận: " + nullToDash(row.tinhTrangBanDau());
+        txtTrieuChungBanDau.setText(tc);
+        txtKetLuanChanDoan.setText(nullToEmpty(row.ghiChuKyThuat()));
+        txtGhiChuThiCong.setText(!nullToEmpty(row.ghiChuDichVu()).isBlank()
+                ? row.ghiChuDichVu() : nullToEmpty(row.ghiChuKyThuat()));
+
+        btnMoKiemTraBaoGia.setVisible(DANG_KIEM_TRA.equals(row.trangThaiPhieu()));
+        capNhatNut(row.trangThaiDichVu(), row.trangThaiPhieu());
+        napBangVatTu(row.maPhieuSC());
     }
 
-    private void showEmpty(String message) {
-        selected = null;
-        loading = true;
-        detailTitle.setText("Không có phiếu được phân công");
-        customer.setText("—");
-        car.setText("—");
-        lastVisit.setText("—");
-        state.setText("—");
-        diagnosis.setText("<html>" + escapeHtml(message) + "</html>");
-        linkedTicket.setText("");
-        percent.setText("0%");
-        updatedAt.setText("");
-        note.setText("");
-        checklist.removeAll();
-        partsModel.setRowCount(0);
-        ticketList.removeAll();
-        listTitle.setText("Công việc của tôi · 0");
-        loading = false;
-        updateButtons();
+    private void napBangVatTu(String maPhieu) {
+        modelBangPhuTung.setRowCount(0);
+        int stt = 1;
+        try {
+            List<CongViecKTVDao.PartRow> xuatKhoRows = congViecDao.findPartsByRepair(maPhieu);
+            for (CongViecKTVDao.PartRow p : xuatKhoRows) {
+                modelBangPhuTung.addRow(new Object[]{
+                        stt++,
+                        p.tenPhuTung(),
+                        p.maPhuTung(),
+                        p.soLuongYeuCau() + " " + nullToEmpty(p.donViTinh()),
+                        p.trangThaiPhieu()
+                });
+            }
+
+            List<CongViecKTVDao.WorkItemRow> items = congViecDao.findWorkItems(maPhieu);
+            for (CongViecKTVDao.WorkItemRow item : items) {
+                if (item.maHangMuc() != null && item.maHangMuc().startsWith("PT:")) {
+                    String maPt = item.maHangMuc().substring(3);
+                    modelBangPhuTung.addRow(new Object[]{
+                            stt++,
+                            item.tenHangMuc(),
+                            maPt,
+                            item.soLuong(),
+                            "Theo báo giá"
+                    });
+                }
+            }
+        } catch (Exception ex) {
+            Msg.error(this, "Không thể nạp danh sách vật tư: " + ex.getMessage());
+        }
+    }
+
+    private void capNhatNut(String ttDichVu, String ttPhieu) {
+        boolean isEditable = ttDichVu != null && !HOAN_THANH.equals(ttDichVu) && !DA_HUY.equals(ttDichVu)
+                && !CHO_BAO_GIA.equals(ttPhieu) && !DANG_KIEM_TRA.equals(ttPhieu);
+        boolean canStart = isEditable && (CHO_SUA.equals(ttDichVu) || CHO_LINH_KIEN.equals(ttDichVu));
+        boolean isRepairing = isEditable && DANG_SUA_CHUA.equals(ttDichVu);
+
+        txtGhiChuThiCong.setEditable(isEditable);
+        btnLuuGhiChu.setEnabled(isEditable);
+        btnTuyChonGhiChu.setEnabled(isEditable);
+
+        btnBatDauSua.setText(CHO_LINH_KIEN.equals(ttDichVu) ? "Tiếp tục sửa" : "Bắt đầu sửa");
+        btnBatDauSua.setEnabled(canStart);
+        btnChoLinhKien.setEnabled(isRepairing);
+        btnHoanThanhSua.setEnabled(isRepairing);
+        btnYeuCauPhuTung.setEnabled(isRepairing || CHO_LINH_KIEN.equals(ttDichVu));
+    }
+
+    private void xuLyBatDauSua() {
+        if (caDangChon == null) return;
+        String st = caDangChon.trangThaiDichVu();
+        if (!(CHO_SUA.equals(st) || CHO_LINH_KIEN.equals(st))) return;
+        String msg = CHO_LINH_KIEN.equals(st)
+                ? "Tiếp tục thực hiện hạng mục '" + caDangChon.tenDichVu() + "' trên xe " + caDangChon.bienSo() + "?"
+                : "Bắt đầu sửa hạng mục '" + caDangChon.tenDichVu() + "' trên xe " + caDangChon.bienSo() + "?";
+        if (!Msg.confirm(this, msg)) return;
+
+        String key = caDangChon.khoaDong();
+        try {
+            if (!congViecDao.startServiceTask(caDangChon.maPhieuSC(), caDangChon.maDichVu(), Session.maNV())) {
+                throw new SQLException("Không thể chuyển trạng thái hạng mục sang Đang sửa chữa.");
+            }
+            Msg.info(this, "Hạng mục '" + caDangChon.tenDichVu() + "' đã chuyển sang Đang sửa chữa.");
+            lamMoiDuLieu(key);
+        } catch (Exception ex) {
+            Msg.error(this, ex.getMessage());
+        }
+    }
+
+    private void xuLyChoLinhKien() {
+        if (caDangChon == null || !DANG_SUA_CHUA.equals(caDangChon.trangThaiDichVu())) return;
+        if (!Msg.confirm(this, "Chuyển hạng mục '" + caDangChon.tenDichVu()
+                + "' sang trạng thái Chờ linh kiện?")) return;
+
+        String key = caDangChon.khoaDong();
+        try {
+            if (!congViecDao.markServiceTaskWaitingParts(caDangChon.maPhieuSC(), caDangChon.maDichVu(), Session.maNV())) {
+                throw new SQLException("Không thể chuyển hạng mục sang Chờ linh kiện.");
+            }
+            Msg.info(this, "Đã chuyển hạng mục sang Chờ linh kiện.");
+            lamMoiDuLieu(key);
+        } catch (Exception ex) {
+            Msg.error(this, ex.getMessage());
+        }
+    }
+
+    private void xuLyHoanThanh() {
+        if (caDangChon == null || !DANG_SUA_CHUA.equals(caDangChon.trangThaiDichVu())) return;
+        String gcThiCong = txtGhiChuThiCong.getText() != null ? txtGhiChuThiCong.getText().trim() : "";
+        if (gcThiCong.isEmpty()) {
+            Msg.error(this, "Vui lòng nhập ghi chú kết quả thực hiện hạng mục trước khi báo hoàn thành.");
+            txtGhiChuThiCong.requestFocusInWindow();
+            return;
+        }
+        if (!Msg.confirm(this, "Xác nhận hoàn thành hạng mục '" + caDangChon.tenDichVu()
+                + "' của xe " + caDangChon.bienSo() + "?")) return;
+
+        String key = caDangChon.khoaDong();
+        try {
+            CongViecKTVDao.CompleteTaskResult res = congViecDao.completeServiceTask(
+                    caDangChon.maPhieuSC(), caDangChon.maDichVu(), Session.maNV(), gcThiCong);
+            if (!res.updated()) {
+                throw new SQLException("Không thể cập nhật hoàn thành hạng mục này.");
+            }
+            String thongBao = res.ticketCompleted()
+                    ? "Đã hoàn thành hạng mục '" + caDangChon.tenDichVu() + "'!\n"
+                      + "Tất cả dịch vụ trên phiếu " + caDangChon.maPhieuSC()
+                      + " đã xong — Phiếu chuyển sang Hoàn tất để Tiếp nhận lập hóa đơn."
+                    : "Đã hoàn thành hạng mục '" + caDangChon.tenDichVu() + "'!\n"
+                      + "Xe " + caDangChon.bienSo() + " vẫn còn " + res.remainingServices()
+                      + " dịch vụ khác đang thực hiện.";
+            Msg.info(this, thongBao);
+            lamMoiDuLieu(key);
+        } catch (Exception ex) {
+            Msg.error(this, ex.getMessage());
+        }
+    }
+
+    private void xuLyLuuGhiChu() {
+        if (caDangChon == null) return;
+        String gc = txtGhiChuThiCong.getText() != null ? txtGhiChuThiCong.getText().trim() : "";
+        String key = caDangChon.khoaDong();
+        try {
+            if (!congViecDao.saveServiceTaskNote(caDangChon.maPhieuSC(), caDangChon.maDichVu(), Session.maNV(), gc)) {
+                throw new SQLException("Không thể lưu ghi chú ở trạng thái hiện tại.");
+            }
+            Msg.info(this, "Đã lưu ghi chú cho hạng mục.");
+            lamMoiDuLieu(key);
+        } catch (Exception ex) {
+            Msg.error(this, ex.getMessage());
+        }
     }
 
     @Override
     public void onShow() {
-        reloadFromDatabase(
-                selected == null ? null : selected.row.maPhieuSC(), true);
+        lamMoiDuLieu(caDangChon != null ? caDangChon.khoaDong() : null);
     }
 
-    // ---------------------------------------------------------------------
-    // HÀM TIỆN ÍCH
-    // ---------------------------------------------------------------------
+    // =========================================================================
+    // QUY TẮC BẮT BUỘC: TOÀN BỘ SỰ KIỆN NẰM TẠI initEvents() Ở CUỐI FILE
+    // =========================================================================
+    private void initEvents() {
+        btnLamMoi.addActionListener(e -> lamMoiDuLieu(null));
+        cboTrangThai.addActionListener(e -> apDungBoLoc(null));
+        cboNgay.addActionListener(e -> apDungBoLoc(null));
 
-    private int tienDo(Ticket ticket) {
-        return ticket.tienDo();
-    }
+        txtTimKiem.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { apDungBoLoc(null); }
+            @Override public void removeUpdate(DocumentEvent e) { apDungBoLoc(null); }
+            @Override public void changedUpdate(DocumentEvent e) { apDungBoLoc(null); }
+        });
 
-    private static boolean isWorking(Ticket ticket) {
-        return ticket != null
-                && (DANG_SUA_CHUA.equals(ticket.row.trangThai())
-                || CHO_LINH_KIEN.equals(ticket.row.trangThai()));
-    }
-
-    private static String formatTime(LocalDateTime value) {
-        return value == null ? "Chưa xác định" : TIME.format(value);
-    }
-
-    private static String formatNumber(double value) {
-        if (value == Math.rint(value)) {
-            return String.format("%,.0f", value);
-        }
-        return String.format("%,.1f", value);
-    }
-
-    private static String nullToDash(String value) {
-        return value == null || value.isBlank() ? "—" : value;
-    }
-
-    private static String escapeHtml(String value) {
-        if (value == null) return "";
-        return value.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;");
-    }
-
-    private static String errorMessage(Throwable ex) {
-        String message = ex.getMessage();
-        return message == null || message.isBlank()
-                ? ex.getClass().getSimpleName() : message;
-    }
-
-    private static DocumentListener changed(Runnable task) {
-        return new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                task.run();
+        tblPhanCong.getSelectionModel().addListSelectionListener(e -> {
+            if (loadingSelection || e.getValueIsAdjusting()) return;
+            int row = tblPhanCong.getSelectedRow();
+            int globalIdx = (currentPage - 1) * PAGE_SIZE + row;
+            if (row >= 0 && globalIdx < dsHienThi.size()) {
+                hienThiChiTiet(dsHienThi.get(globalIdx));
             }
+        });
 
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                task.run();
+        btnTrangDau.addActionListener(e -> { currentPage = 1; hienThiTrangHienTai(null); });
+        btnTrangTruoc.addActionListener(e -> { if (currentPage > 1) { currentPage--; hienThiTrangHienTai(null); } });
+        btnTrangSau.addActionListener(e -> { if (currentPage < totalPages) { currentPage++; hienThiTrangHienTai(null); } });
+        btnTrangCuoi.addActionListener(e -> { currentPage = totalPages; hienThiTrangHienTai(null); });
+
+        btnMoKiemTraBaoGia.addActionListener(e -> {
+            if (caDangChon != null) {
+                Navigator.go(Screen.KIEM_TRA_XE_KTV, caDangChon.maPhieuSC());
             }
+        });
 
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                task.run();
-            }
-        };
+        btnBatDauSua.addActionListener(e -> xuLyBatDauSua());
+        btnChoLinhKien.addActionListener(e -> xuLyChoLinhKien());
+        btnHoanThanhSua.addActionListener(e -> xuLyHoanThanh());
+        btnLuuGhiChu.addActionListener(e -> xuLyLuuGhiChu());
+        btnYeuCauPhuTung.addActionListener(e -> Navigator.go(Screen.YEU_CAU_PHU_TUNG,
+                caDangChon != null ? caDangChon.maPhieuSC() : null));
+
+        JPopupMenu menuGhiChu = new JPopupMenu();
+        JMenuItem miCopy = new JMenuItem("Chèn nội dung từ kết luận chẩn đoán");
+        miCopy.addActionListener(e -> {
+            String kl = txtKetLuanChanDoan.getText().trim();
+            if (!kl.isEmpty()) txtGhiChuThiCong.setText(kl);
+        });
+        JMenuItem miClear = new JMenuItem("Xóa trắng ghi chú thực hiện");
+        miClear.addActionListener(e -> txtGhiChuThiCong.setText(""));
+        menuGhiChu.add(miCopy);
+        menuGhiChu.add(miClear);
+        btnTuyChonGhiChu.addActionListener(e -> menuGhiChu.show(btnTuyChonGhiChu, 0, btnTuyChonGhiChu.getHeight() + 4));
     }
 
-    private static void addInfo(
-            JPanel panel, int row, String label, JLabel value, JLabel extra) {
-        GridBagConstraints g = new GridBagConstraints();
-        g.gridy = row;
-        g.gridx = 0;
-        g.anchor = GridBagConstraints.WEST;
-        g.insets = new Insets(0, 0, 10, 14);
-        panel.add(muted(label), g);
-
-        g.gridx = 1;
-        g.weightx = 1;
-        g.fill = GridBagConstraints.HORIZONTAL;
-        value.setFont(Theme.font(Font.BOLD, 12));
-        panel.add(value, g);
-
-        if (extra != null) {
-            g.gridx = 2;
-            g.weightx = 0;
-            g.insets = new Insets(0, 0, 10, 0);
-            panel.add(extra, g);
-        }
+    private static JLabel mucTieuDe(String text) {
+        JLabel l = UI.label(text, Font.BOLD, 12, Theme.NAVY);
+        l.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return l;
     }
 
-    private static JPanel fieldBlock(String title, JComponent field) {
-        JPanel p = transparent(new BorderLayout(0, 7));
-        p.add(UI.label(title, Font.BOLD, 11, Theme.TEXT), BorderLayout.NORTH);
-        if (!(field instanceof JScrollPane)) {
-            field.setFont(Theme.font(Font.PLAIN, 12));
-            field.setPreferredSize(new Dimension(0, 39));
-            field.getAccessibleContext().setAccessibleName(title);
-        }
-        p.add(field, BorderLayout.CENTER);
-        p.setMinimumSize(new Dimension(0, 0));
-        return p;
+    private static JLabel nhanNho(String text) {
+        JLabel l = UI.label(text, Font.BOLD, 11, Theme.MUTED);
+        l.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return l;
     }
 
-    private static RoundedPanel infoBox(String message, boolean warning) {
-        RoundedPanel p = new RoundedPanel(
-                5, warning ? Theme.YELLOW_SOFT : Theme.INFO_BG).borderColor(null);
-        p.setLayout(new BorderLayout(9, 0));
-        p.setBorder(UI.pad(12, 12, 12, 12));
-        Color fg = warning ? Theme.WARN : Theme.INFO;
-        JLabel icon = new JLabel(new SymbolIcon(true));
-        icon.setForeground(fg);
-        icon.setVerticalAlignment(SwingConstants.TOP);
-        p.add(icon, BorderLayout.WEST);
-        JLabel label = new WrappedLabel(message, warning ? 400 : 220);
-        label.setFont(Theme.font(Font.PLAIN, 11));
-        label.setForeground(fg);
-        p.add(label, BorderLayout.CENTER);
-        return p;
-    }
-
-    private static RoundedPanel card() {
-        RoundedPanel p = new RoundedPanel(10, Color.WHITE);
-        p.setLayout(new BorderLayout(0, 16));
-        p.setBorder(UI.pad(18, 18, 18, 18));
-        p.setMinimumSize(new Dimension(0, 0));
-        return p;
-    }
-
-    private static JPanel column() {
-        JPanel p = new JPanel();
-        p.setOpaque(false);
-        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
-        return p;
-    }
-
-    private static JPanel transparent(LayoutManager layout) {
-        JPanel p = new JPanel(layout);
-        p.setOpaque(false);
-        return p;
-    }
-
-    private static void addStack(JPanel parent, JComponent child, int gap) {
-        JPanel wrapper = new JPanel(new BorderLayout()) {
-            @Override
-            public Dimension getMaximumSize() {
-                return new Dimension(Integer.MAX_VALUE,
-                        getPreferredSize().height);
-            }
-        };
-        wrapper.setOpaque(false);
-        wrapper.setAlignmentX(LEFT_ALIGNMENT);
-        wrapper.add(child, BorderLayout.CENTER);
-        parent.add(wrapper);
-        if (gap > 0) {
-            parent.add(Box.createVerticalStrut(gap));
-        }
-    }
-
-    private static JLabel text(String s) {
-        return UI.label(s, Font.PLAIN, 12, Theme.TEXT);
-    }
-
-    private static JLabel muted(String s) {
-        return UI.label(s, Font.PLAIN, 12, Theme.MUTED);
-    }
-
-    private static JLabel small(String s) {
-        return UI.label(s, Font.PLAIN, 10, Theme.MUTED);
-    }
-
-    private static JLabel heading(String s) {
-        return UI.label(s, Font.BOLD, 16, Theme.TEXT);
-    }
-
-    private static JButton link(String title) {
-        JButton b = new JButton(title);
-        b.setBorder(UI.pad(0, 0, 0, 0));
+    private static JButton linkButton(String text) {
+        JButton b = new JButton(text);
+        b.setBorder(BorderFactory.createEmptyBorder());
         b.setContentAreaFilled(false);
         b.setBorderPainted(false);
         b.setFocusPainted(false);
-        b.setFont(Theme.font(Font.PLAIN, 11));
+        b.setFont(Theme.font(Font.BOLD, 11));
         b.setForeground(Theme.INFO);
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return b;
     }
 
-    private static void installClick(Component component, Runnable action) {
-        component.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        component.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                action.run();
+    private static JButton solidButton(String text, Color bg, Color hover) {
+        JButton b = new JButton(text) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                Color fill = isEnabled() ? (getModel().isRollover() ? hover : bg) : new Color(0xCBD5E1);
+                g2.setColor(fill);
+                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 8, 8));
+                g2.dispose();
+                super.paintComponent(g);
             }
-        });
-        if (component instanceof Container container) {
-            for (Component child : container.getComponents()) {
-                installClick(child, action);
-            }
-        }
+        };
+        b.setFont(Theme.font(Font.BOLD, 12));
+        b.setForeground(Color.WHITE);
+        b.setFocusPainted(false);
+        b.setBorderPainted(false);
+        b.setContentAreaFilled(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return b;
     }
 
-    private static final class WrappedLabel extends JLabel {
-        private final int defaultWidth;
-
-        WrappedLabel(String text, int defaultWidth) {
-            super("<html>" + text + "</html>");
-            this.defaultWidth = defaultWidth;
-        }
-
-        @Override
-        public Dimension getPreferredSize() {
-            Object html = getClientProperty(
-                    javax.swing.plaf.basic.BasicHTML.propertyKey);
-            if (html instanceof javax.swing.text.View view) {
-                int width = getWidth() > 0 ? getWidth() : defaultWidth;
-                view.setSize(width, 0);
-                return new Dimension(defaultWidth,
-                        (int) Math.ceil(view.getPreferredSpan(
-                                javax.swing.text.View.Y_AXIS)));
-            }
-            return super.getPreferredSize();
-        }
+    private static String nullToDash(String s) {
+        return s == null || s.isBlank() ? "—" : s;
     }
 
-    private static final class SymbolIcon implements Icon {
-        private final boolean info;
-
-        SymbolIcon(boolean info) {
-            this.info = info;
-        }
-
-        @Override
-        public int getIconWidth() {
-            return 16;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return 16;
-        }
-
-        @Override
-        public void paintIcon(Component c, Graphics g, int x, int y) {
-            Graphics2D p = (Graphics2D) g.create();
-            p.setRenderingHint(
-                    RenderingHints.KEY_ANTIALIASING,
-                    RenderingHints.VALUE_ANTIALIAS_ON);
-            p.setColor(c.getForeground() == null
-                    ? Theme.INFO : c.getForeground());
-            p.setStroke(new BasicStroke(1.3f));
-            if (info) {
-                p.drawOval(x + 1, y + 1, 13, 13);
-                p.setFont(new Font("Dialog", Font.BOLD, 11));
-                p.drawString("i", x + 6, y + 12);
-            } else {
-                p.drawRoundRect(x + 2, y + 2, 12, 12, 2, 2);
-                p.drawRect(x + 5, y + 2, 6, 4);
-                p.drawRect(x + 5, y + 9, 6, 5);
-            }
-            p.dispose();
-        }
-    }
-
-    private static final class PartOption {
-        final String maPhuTung;
-        final String tenPhuTung;
-        final String donViTinh;
-        final int soLuongTon;
-
-        PartOption(
-                String maPhuTung, String tenPhuTung,
-                String donViTinh, int soLuongTon) {
-            this.maPhuTung = maPhuTung;
-            this.tenPhuTung = tenPhuTung;
-            this.donViTinh = donViTinh;
-            this.soLuongTon = soLuongTon;
-        }
-
-        String maPhuTung() {
-            return maPhuTung;
-        }
-
-        String tenPhuTung() {
-            return tenPhuTung;
-        }
-
-        String donViTinh() {
-            return donViTinh;
-        }
-
-        @Override
-        public String toString() {
-            return maPhuTung + " · " + tenPhuTung
-                    + " · Tồn: " + soLuongTon + " " + donViTinh;
-        }
-    }
-
-    private static final class Ticket {
-        final CongViecKTVDao.TicketRow row;
-        final List<CongViecKTVDao.WorkItemRow> items = new ArrayList<>();
-        final List<CongViecKTVDao.PartRow> parts = new ArrayList<>();
-
-        Ticket(CongViecKTVDao.TicketRow row) {
-            this.row = row;
-        }
-
-        int tienDo() {
-            long total = items.size();
-            if (total == 0) return 0;
-            long completed = items.stream()
-                    .filter(i -> HOAN_THANH.equals(i.trangThai()))
-                    .count();
-            return (int) (completed * 100 / total);
-        }
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
     }
 }

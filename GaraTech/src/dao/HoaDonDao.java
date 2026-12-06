@@ -257,12 +257,9 @@ public class HoaDonDao {
                 Timestamp ts = rs.getTimestamp("ngayLap");
                 if (ts != null) hd.setNgayLap(ts.toLocalDateTime());
 
-                hd.setTongTienDichVu(rs.getDouble("tongTienDichVu"));
-                hd.setTongTienPhuTung(rs.getDouble("tongTienPhuTung"));
                 hd.setChiPhiKhac(rs.getDouble("chiPhiKhac"));
                 hd.setGiamGia(rs.getDouble("giamGia"));
                 hd.setThueVAT(rs.getDouble("thueVAT"));
-                hd.setTongTienThanhToan(rs.getDouble("tongTienThanhToan"));
                 hd.setTrangThai(rs.getString("trangThai"));
                 hd.setPhuongThuc(rs.getString("phuongThuc"));
                 hd.setMaGiaoDich(rs.getString("maGiaoDich"));
@@ -508,6 +505,12 @@ public class HoaDonDao {
                 }
             }
 
+            try (PreparedStatement psUpd = c.prepareStatement(
+                    "UPDATE PhieuTiepNhanSuaChua SET trangThai = 'DA_THANH_TOAN' WHERE maPhieu = ? AND trangThai = 'HOAN_TAT'")) {
+                psUpd.setString(1, maPhieu);
+                psUpd.executeUpdate();
+            }
+
             return maHD;
         });
     }
@@ -593,12 +596,9 @@ public class HoaDonDao {
             hd.setMaHoaDon(row.maHoaDon());
             hd.setMaPhieu(row.maPhieu());
             hd.setNgayLap(row.ngayLap());
-            hd.setTongTienDichVu(row.tongTienDichVu());
-            hd.setTongTienPhuTung(row.tongTienPhuTung());
             hd.setChiPhiKhac(row.chiPhiKhac());
             hd.setGiamGia(row.giamGia());
             hd.setThueVAT(row.thueVAT());
-            hd.setTongTienThanhToan(row.tongTienThanhToan());
             hd.setTrangThai(row.trangThai());
             hd.setPhuongThuc(row.phuongThuc());
             hd.setMaGiaoDich(row.maGiaoDich());

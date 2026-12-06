@@ -17,6 +17,11 @@ public final class Navigator {
 
     public static void go(Screen s) { handler.accept(s); }
 
+    public static void go(Screen s, Object p) {
+        payload = p;
+        handler.accept(s);
+    }
+
     public static void setPayload(Object p) { payload = p; }
 
     public static Object consumePayload() {

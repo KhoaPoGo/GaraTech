@@ -10,7 +10,14 @@ import java.util.List;
 /** Chỉ đọc tiến độ của phiếu tiếp nhận-sửa chữa thống nhất. */
 public final class DieuPhoiService {
     private final DieuPhoiDao dao = new DieuPhoiDao();
-    public static final TrangThaiPhieu[] CAC_COT = TrangThaiPhieu.values();
+    public static final TrangThaiPhieu[] CAC_COT = {
+            TrangThaiPhieu.DANG_KIEM_TRA,
+            TrangThaiPhieu.CHO_BAO_GIA,
+            TrangThaiPhieu.CHO_SUA,
+            TrangThaiPhieu.DANG_SUA,
+            TrangThaiPhieu.CHO_LINH_KIEN,
+            TrangThaiPhieu.HOAN_TAT
+    };
     public List<PhieuCard> phieuTrenBang() throws SQLException { return dao.findByTrangThai(0, CAC_COT); }
     /** Schema hiện không có trạng thái KCS riêng; CHO_LINH_KIEN không được hiểu nhầm là chờ nghiệm thu. */
     public List<PhieuCard> phieuChoKiemTra() { return List.of(); }

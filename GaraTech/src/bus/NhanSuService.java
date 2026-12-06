@@ -33,10 +33,17 @@ public final class NhanSuService {
     /** Thêm nhân viên mới (đang làm việc). Trả về mã vừa tạo. */
     public String themNhanVien(String hoTen, String sdt, String email, String diaChi, Role vaiTro,
                                double heSo, long luongCoBan) throws SQLException {
-        NhanVien n = kiemTra(null, hoTen, sdt, email, diaChi, vaiTro, heSo, luongCoBan, true);
+        return themNhanVien(hoTen, sdt, email, diaChi, vaiTro, null, heSo, luongCoBan);
+    }
+
+    /** Thêm nhân viên mới kèm chuyên ngành (dành cho Kỹ thuật viên). */
+    public String themNhanVien(String hoTen, String sdt, String email, String diaChi, Role vaiTro,
+                               String chuyenNganh, double heSo, long luongCoBan) throws SQLException {
+        NhanVien n = kiemTra(null, hoTen, sdt, email, diaChi, vaiTro, chuyenNganh, heSo, luongCoBan, true);
         return ConnectDB.inTransaction(c -> {
             NhanVien moi = new NhanVien(IdGenerator.next(c, IdGenerator.Kind.NHAN_VIEN), n.getHoTen(), n.getSoDienThoai(),
                     n.getEmail(), n.getDiaChi(), n.getVaiTro(), n.getHeSoLuong(), n.getLuongCoBan(), true);
+            moi.setChuyenNganh(n.getChuyenNganh());
             nvDao.insert(c, moi);
             return moi.getMaNV();
         });
@@ -44,9 +51,14 @@ public final class NhanSuService {
 
     public void suaNhanVien(String maNV, String hoTen, String sdt, String email, String diaChi, Role vaiTro,
                             double heSo, long luongCoBan) throws SQLException {
+        suaNhanVien(maNV, hoTen, sdt, email, diaChi, vaiTro, null, heSo, luongCoBan);
+    }
+
+    public void suaNhanVien(String maNV, String hoTen, String sdt, String email, String diaChi, Role vaiTro,
+                            String chuyenNganh, double heSo, long luongCoBan) throws SQLException {
         NhanVien cu = nvDao.findById(maNV);
         if (cu == null) throw new BusinessException("Nhân viên " + maNV + " không còn tồn tại.");
-        NhanVien n = kiemTra(maNV, hoTen, sdt, email, diaChi, vaiTro, heSo, luongCoBan, cu.isDangLam());
+        NhanVien n = kiemTra(maNV, hoTen, sdt, email, diaChi, vaiTro, chuyenNganh, heSo, luongCoBan, cu.isDangLam());
         if (cu.getRole() != vaiTro) {
             if (maNV.equals(Session.maNV()))
                 throw new BusinessException("Bạn không thể tự đổi vai trò của chính mình.");
@@ -72,11 +84,12 @@ public final class NhanSuService {
     }
 
     private NhanVien kiemTra(String maNV, String hoTen, String sdt, String email, String diaChi, Role vaiTro,
-                             double heSo, long luong, boolean dangLam) throws SQLException {
+                             String chuyenNganh, double heSo, long luong, boolean dangLam) throws SQLException {
         hoTen = hoTen == null ? "" : hoTen.trim();
         sdt = sdt == null ? "" : sdt.trim();
         email = email == null ? "" : email.trim();
         diaChi = diaChi == null ? "" : diaChi.trim();
+        chuyenNganh = chuyenNganh == null ? "" : chuyenNganh.trim();
         if (hoTen.isEmpty()) throw new BusinessException("Vui lòng nhập họ tên.");
         if (hoTen.length() > 100) throw new BusinessException("Họ tên tối đa 100 ký tự.");
         if (!Validator.phone(sdt)) throw new BusinessException("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.");
@@ -85,12 +98,15 @@ public final class NhanSuService {
         if (diaChi.isEmpty()) throw new BusinessException("Vui lòng nhập địa chỉ.");
         if (diaChi.length() > 200) throw new BusinessException("Địa chỉ tối đa 200 ký tự.");
         if (vaiTro == null) throw new BusinessException("Vui lòng chọn vai trò.");
+        if (chuyenNganh.length() > 100) throw new BusinessException("Chuyên ngành tối đa 100 ký tự.");
         if (Double.isNaN(heSo) || !Validator.heSoLuong(heSo)) throw new BusinessException("Hệ số lương phải từ 1,0 đến 5,0.");
         if (luong <= 0) throw new BusinessException("Lương cơ bản phải lớn hơn 0.");
         if (luong > Integer.MAX_VALUE) throw new BusinessException("Lương cơ bản quá lớn.");
         String trung = nvDao.findDuplicate(sdt, email, maNV);
         if (trung != null) throw new BusinessException(trung + " đã được nhân viên khác sử dụng.");
-        return new NhanVien(maNV, hoTen, sdt, email, diaChi, vaiTro.dbValue(), Math.round(heSo * 100) / 100.0, (int) luong, dangLam);
+        NhanVien nv = new NhanVien(maNV, hoTen, sdt, email, diaChi, vaiTro.dbValue(), Math.round(heSo * 100) / 100.0, (int) luong, dangLam);
+        nv.setChuyenNganh(vaiTro == Role.KY_THUAT_VIEN && !chuyenNganh.isEmpty() ? chuyenNganh : null);
+        return nv;
     }
 
     // ---------------- Tài khoản ----------------
@@ -99,13 +115,13 @@ public final class NhanSuService {
     public List<NhanVien> nhanVienChuaCoTaiKhoan() throws SQLException { return tkDao.findNhanVienChuaCoTaiKhoan(); }
 
     public void capTaiKhoan(String maNV, String tenDangNhap, String matKhau, String nhapLai) throws SQLException {
-        tenDangNhap = tenDangNhap == null ? "" : tenDangNhap.trim();
-        if (maNV == null) throw new BusinessException("Vui lòng chọn nhân viên.");
+        if (maNV == null || maNV.isBlank()) throw new BusinessException("Vui lòng chọn nhân viên.");
+        tenDangNhap = maNV.trim();
         if (!TEN_DANG_NHAP.matcher(tenDangNhap).matches())
-            throw new BusinessException("Tên đăng nhập gồm 5–50 ký tự, chỉ dùng chữ không dấu, số, dấu chấm hoặc gạch dưới.");
+            throw new BusinessException("Mã nhân viên / tên đăng nhập không hợp lệ.");
         kiemTraMatKhau(matKhau, nhapLai);
-        if (tkDao.existsTenDangNhap(tenDangNhap)) throw new BusinessException("Tên đăng nhập \"" + tenDangNhap + "\" đã có người dùng.");
-        tkDao.insert(tenDangNhap, PasswordUtil.hash(matKhau), maNV);
+        if (tkDao.existsTenDangNhap(tenDangNhap)) throw new BusinessException("Tài khoản \"" + tenDangNhap + "\" đã tồn tại.");
+        tkDao.insert(tenDangNhap, PasswordUtil.hash(matKhau), maNV.trim());
     }
 
     public void datLaiMatKhau(String tenDangNhap, String matKhau, String nhapLai) throws SQLException {

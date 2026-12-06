@@ -15,19 +15,23 @@ PRINT N'-> Đang nạp dữ liệu mẫu vào GaraTechDB...';
 GO
 
 -- 1. NHÂN VIÊN
-INSERT INTO NhanVien(maNV,hoTen,soDienThoai,email,diaChi,vaiTro,heSoLuong,luongCoBan) VALUES
- ('NV26001',N'Nguyễn Văn An','0901000001','an.ql@garatech.vn',N'Q.1, TP.HCM',N'Quản lý',3.00,15000000),
- ('NV26002',N'Trần Thị Bình','0901000002','binh.tn@garatech.vn',N'Q.3, TP.HCM',N'Nhân viên tiếp nhận',2.00,9000000),
- ('NV26003',N'Lê Minh Cường','0901000003','cuong.ktv@garatech.vn',N'Gò Vấp, TP.HCM',N'Kỹ thuật viên',2.50,11000000),
- ('NV26004',N'Phạm Thu Dung','0901000004','dung.kho@garatech.vn',N'Q.7, TP.HCM',N'Nhân viên kho',2.00,9500000);
+INSERT INTO NhanVien(maNV,hoTen,soDienThoai,email,diaChi,vaiTro,chuyenNganh,heSoLuong,luongCoBan) VALUES
+ ('NV26001',N'Nguyễn Văn An','0901000001','an.ql@garatech.vn',N'Q.1, TP.HCM',N'Quản lý',NULL,3.00,15000000),
+ ('NV26002',N'Trần Thị Bình','0901000002','binh.tn@garatech.vn',N'Q.3, TP.HCM',N'Nhân viên tiếp nhận',NULL,2.00,9000000),
+ ('NV26003',N'Lê Minh Cường','0901000003','cuong.ktv@garatech.vn',N'Gò Vấp, TP.HCM',N'Kỹ thuật viên',N'Bảo dưỡng & Phanh',2.50,11000000),
+ ('NV26004',N'Phạm Thu Dung','0901000004','dung.kho@garatech.vn',N'Q.7, TP.HCM',N'Nhân viên kho',NULL,2.00,9500000),
+ ('NV26005',N'Trần Quốc Huy','0901000005','huy.ktv@garatech.vn',N'Tân Bình, TP.HCM',N'Kỹ thuật viên',N'Điện - Điều hòa',2.40,10500000),
+ ('NV26006',N'Nguyễn Hoàng Nam','0901000006','nam.ktv@garatech.vn',N'Bình Thạnh, TP.HCM',N'Kỹ thuật viên',N'Động cơ & Gầm',2.60,11500000);
 GO
 
 -- 2. TÀI KHOẢN
 INSERT INTO TaiKhoan(tenDangNhap,matKhau,maNV) VALUES
- ('quanly',  '120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26001'),
- ('tiepnhan','120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26002'),
- ('kythuat', '120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26003'),
- ('nvkho',   '120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26004');
+ ('NV26001','120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26001'),
+ ('NV26002','120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26002'),
+ ('NV26003','120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26003'),
+ ('NV26004','120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26004'),
+ ('NV26005','120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26005'),
+ ('NV26006','120000$Z2FyYXRlY2gtc2VlZC0wMQ==$KTRpwwHgF594JkWxfWHliAxXedeT7S5CsLtQlAr1ycs=','NV26006');
 GO
 
 -- 3. DANH MỤC DỊCH VỤ
@@ -147,9 +151,9 @@ INSERT INTO PhieuTiepNhanSuaChua (
     'CHO_SUA'
 );
 
-INSERT INTO ChiTietDichVu(maPhieu, maDichVu, soLuong, donGiaThucHien, ghiChu) VALUES
- ('PSC-20261110-003', 'DV0004', 1, 200000, N'Vệ sinh kim phun'),
- ('PSC-20261110-003', 'DV0005', 1, 300000, N'Cân bằng động 4 bánh');
+INSERT INTO ChiTietDichVu(maPhieu, maDichVu, maNVKyThuat, soLuong, donGiaThucHien, trangThai, ghiChu) VALUES
+ ('PSC-20261110-003', 'DV0004', 'NV26006', 1, 200000, 'CHO_SUA', N'Vệ sinh kim phun (Chuyên Động cơ)'),
+ ('PSC-20261110-003', 'DV0005', 'NV26003', 1, 300000, 'CHO_SUA', N'Cân bằng động 4 bánh (Chuyên Bảo dưỡng & Phanh)');
 GO
 
 -- 8. KHUYẾN MÃI, HÓA ĐƠN & THANH TOÁN

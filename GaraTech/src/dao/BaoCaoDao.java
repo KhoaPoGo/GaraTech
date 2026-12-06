@@ -70,7 +70,7 @@ public class BaoCaoDao {
 
     /** Số phiếu sửa chữa hoàn thành trong khoảng ngày. */
     public long soPhieuHoanThanh(LocalDate from, LocalDate to) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai = 'HOAN_TAT'"
+        String sql = "SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai IN ('HOAN_TAT', 'DA_THANH_TOAN')"
                 + " AND thoiGianHoanThanh >= ? AND thoiGianHoanThanh < ?";
         try (Connection c = ConnectDB.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setTimestamp(1, start(from));
@@ -146,7 +146,7 @@ public class BaoCaoDao {
 
     public long demPhieuTiepNhanChoXuLy() throws SQLException {
         try (Connection c = ConnectDB.getConnection();
-             PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai = 'CHO_SUA'")) {
+             PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai IN ('DANG_KIEM_TRA','CHO_BAO_GIA','CHO_SUA')")) {
             return scalarLong(ps);
         }
     }
@@ -162,9 +162,9 @@ public class BaoCaoDao {
         return out;
     }
 
-    /** Số phiếu đang sửa / chờ sửa mà quá hạn dự kiến. */
+    /** Số phiếu đang xử lý tại xưởng mà quá hạn dự kiến. */
     public long demPhieuQuaHan(LocalDateTime now) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai IN ('CHO_SUA','DANG_SUA','CHO_LINH_KIEN') AND thoiGianHenTra < ?";
+        String sql = "SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai NOT IN ('HOAN_TAT','DA_THANH_TOAN','DA_HUY') AND thoiGianHenTra < ?";
         try (Connection c = ConnectDB.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setTimestamp(1, Timestamp.valueOf(now));
             return scalarLong(ps);

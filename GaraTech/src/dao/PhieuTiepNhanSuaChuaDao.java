@@ -113,8 +113,31 @@ public class PhieuTiepNhanSuaChuaDao {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 1. TẠO PHIẾU TIẾP NHẬN BAN ĐẦU (Chỉ định KTV, trạng thái CHO_SUA)
+    // 1. TẠO PHIẾU TIẾP NHẬN BAN ĐẦU (Mặc định DANG_KIEM_TRA hoặc CHO_SUA)
     // ─────────────────────────────────────────────────────────────────────────
+    public String findActivePhieuByBienSo(String bienSo) throws SQLException {
+        if (bienSo == null || bienSo.isBlank()) return null;
+        try (Connection c = ConnectDB.getConnection()) {
+            return findActivePhieuByBienSo(c, bienSo);
+        }
+    }
+
+    public String findActivePhieuByBienSo(Connection c, String bienSo) throws SQLException {
+        String sql = """
+                SELECT TOP 1 maPhieu
+                FROM PhieuTiepNhanSuaChua
+                WHERE bienSo = ?
+                  AND trangThai NOT IN ('HOAN_TAT', 'DA_HUY')
+                ORDER BY ngayGioTiepNhan DESC
+                """;
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, bienSo.trim());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString("maPhieu") : null;
+            }
+        }
+    }
+
     public String insert(PhieuTiepNhanSuaChua phieu) throws SQLException {
         String sql = """
                 INSERT INTO PhieuTiepNhanSuaChua (
@@ -127,6 +150,12 @@ public class PhieuTiepNhanSuaChuaDao {
         String sqlUpdateXe = "UPDATE Xe SET soKmHienTai = ? WHERE bienSo = ? AND soKmHienTai < ?";
 
         return ConnectDB.inTransaction(c -> {
+            String activeTicket = findActivePhieuByBienSo(c, phieu.getXe().getBienSo());
+            if (activeTicket != null) {
+                throw new IllegalStateException("Xe " + phieu.getXe().getBienSo()
+                        + " đang có phiếu " + activeTicket + " chưa hoàn tất tại xưởng.");
+            }
+
             String maPhieu = phieu.getMaPhieu();
             if (maPhieu == null || maPhieu.isBlank()) {
                 maPhieu = IdGenerator.next(c, IdGenerator.Kind.PHIEU_TIEP_NHAN_SUA_CHUA);
@@ -153,20 +182,38 @@ public class PhieuTiepNhanSuaChuaDao {
                 ps.setTimestamp(11, phieu.getThoiGianBatDau() != null ? Timestamp.valueOf(phieu.getThoiGianBatDau()) : null);
                 ps.setTimestamp(12, phieu.getThoiGianHoanThanh() != null ? Timestamp.valueOf(phieu.getThoiGianHoanThanh()) : null);
                 ps.setString(13, phieu.getGhiChuKyThuat());
-                ps.setString(14, phieu.getTrangThai() != null ? phieu.getTrangThai().name() : TrangThaiPhieu.CHO_SUA.name());
+                ps.setString(14, phieu.getTrangThai() != null ? phieu.getTrangThai().name() : TrangThaiPhieu.DANG_KIEM_TRA.name());
                 ps.executeUpdate();
             }
 
             // Lưu các dịch vụ dự kiến ban đầu nếu có
             if (phieu.getChiTietDichVu() != null && !phieu.getChiTietDichVu().isEmpty()) {
-                String sqlDichVu = "INSERT INTO ChiTietDichVu(maPhieu, maDichVu, soLuong, donGiaThucHien, ghiChu) VALUES (?, ?, ?, ?, ?)";
+                boolean withSvcKtv = hasServiceKtvColumns(c);
+                String sqlDichVu = withSvcKtv
+                        ? "INSERT INTO ChiTietDichVu(maPhieu, maDichVu, maNVKyThuat, soLuong, donGiaThucHien, trangThai, ghiChu) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                        : "INSERT INTO ChiTietDichVu(maPhieu, maDichVu, soLuong, donGiaThucHien, ghiChu) VALUES (?, ?, ?, ?, ?)";
+                String fallbackKtv = phieu.getNhanVienKyThuat() != null ? phieu.getNhanVienKyThuat().getMaNV() : null;
                 try (PreparedStatement psDv = c.prepareStatement(sqlDichVu)) {
                     for (ChiTietDichVu ct : phieu.getChiTietDichVu()) {
                         psDv.setString(1, maPhieu);
                         psDv.setString(2, ct.getDichVu().getMaDichVu());
-                        psDv.setInt(3, ct.getSoLuong());
-                        psDv.setDouble(4, ct.getDonGiaThucHien());
-                        psDv.setString(5, ct.getGhiChu());
+                        if (withSvcKtv) {
+                            String maKtvDv = ct.getNhanVienKyThuat() != null && ct.getNhanVienKyThuat().getMaNV() != null
+                                    ? ct.getNhanVienKyThuat().getMaNV() : fallbackKtv;
+                            if (maKtvDv != null && !maKtvDv.isBlank()) {
+                                psDv.setString(3, maKtvDv.trim());
+                            } else {
+                                psDv.setNull(3, Types.VARCHAR);
+                            }
+                            psDv.setInt(4, ct.getSoLuong());
+                            psDv.setDouble(5, ct.getDonGiaThucHien());
+                            psDv.setString(6, ct.getTrangThai() != null ? ct.getTrangThai() : "CHO_SUA");
+                            psDv.setString(7, ct.getGhiChu());
+                        } else {
+                            psDv.setInt(3, ct.getSoLuong());
+                            psDv.setDouble(4, ct.getDonGiaThucHien());
+                            psDv.setString(5, ct.getGhiChu());
+                        }
                         psDv.addBatch();
                     }
                     psDv.executeBatch();
@@ -188,22 +235,28 @@ public class PhieuTiepNhanSuaChuaDao {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 2. CẬP NHẬT TRẠNG THÁI PHIẾU (Kiểm tra chỉ cập nhật khi chưa HOAN_TAT)
+    // 2. CẬP NHẬT TRẠNG THÁI PHIẾU (Kiểm tra chỉ cập nhật khi chưa HOAN_TAT / DA_HUY)
     // ─────────────────────────────────────────────────────────────────────────
     public boolean updateTrangThai(String maPhieu, TrangThaiPhieu trangThaiMoi, String maKTV) throws SQLException {
-        // Kiểm tra trạng thái hiện tại trong database
+        return updateTrangThai(maPhieu, trangThaiMoi, maKTV, null);
+    }
+
+    public boolean updateTrangThai(String maPhieu, TrangThaiPhieu trangThaiMoi, String maKTV, String ghiChuKyThuat) throws SQLException {
         kiemTraChuaHoanTat(maPhieu);
 
         StringBuilder sql = new StringBuilder("UPDATE PhieuTiepNhanSuaChua SET trangThai = ? ");
         if (maKTV != null && !maKTV.isBlank()) {
             sql.append(", maNVKyThuat = COALESCE(maNVKyThuat, ?) ");
         }
+        if (ghiChuKyThuat != null) {
+            sql.append(", ghiChuKyThuat = ? ");
+        }
         if (trangThaiMoi == TrangThaiPhieu.DANG_SUA) {
             sql.append(", thoiGianBatDau = COALESCE(thoiGianBatDau, SYSDATETIME()) ");
         } else if (trangThaiMoi == TrangThaiPhieu.HOAN_TAT) {
             sql.append(", thoiGianHoanThanh = SYSDATETIME() ");
         }
-        sql.append("WHERE maPhieu = ? AND trangThai <> 'HOAN_TAT'");
+        sql.append("WHERE maPhieu = ? AND trangThai NOT IN ('HOAN_TAT', 'DA_HUY')");
 
         try (Connection c = ConnectDB.getConnection();
              PreparedStatement ps = c.prepareStatement(sql.toString())) {
@@ -212,13 +265,71 @@ public class PhieuTiepNhanSuaChuaDao {
             if (maKTV != null && !maKTV.isBlank()) {
                 ps.setString(idx++, maKTV.trim());
             }
+            if (ghiChuKyThuat != null) {
+                ps.setNString(idx++, ghiChuKyThuat.trim());
+            }
             ps.setString(idx, maPhieu.trim());
             return ps.executeUpdate() > 0;
         }
     }
 
     /**
-     * Cập nhật thông tin chung của phiếu tiếp nhận - sửa chữa (khi chưa HOAN_TAT).
+     * Hủy phiếu tiếp nhận (chỉ khi chưa sửa chữa/hoàn tất), tự động hoàn trả linh kiện đã gắn (nếu có)
+     * trước khi khóa sang trạng thái DA_HUY.
+     */
+    public boolean huyPhieu(String maPhieu, String lyDoHuy) throws SQLException {
+        return ConnectDB.inTransaction(c -> {
+            String checkSql = "SELECT trangThai, ghiChuKyThuat FROM PhieuTiepNhanSuaChua WHERE maPhieu = ?";
+            String currentStatus;
+            String oldNote;
+            try (PreparedStatement ps = c.prepareStatement(checkSql)) {
+                ps.setString(1, maPhieu.trim());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SQLException("Không tìm thấy phiếu " + maPhieu);
+                    }
+                    currentStatus = rs.getString("trangThai");
+                    oldNote = rs.getString("ghiChuKyThuat");
+                }
+            }
+
+            if (!"DANG_KIEM_TRA".equalsIgnoreCase(currentStatus)
+                    && !"CHO_BAO_GIA".equalsIgnoreCase(currentStatus)
+                    && !"CHO_SUA".equalsIgnoreCase(currentStatus)) {
+                throw new IllegalStateException("Chỉ có thể hủy phiếu khi đang kiểm tra, chờ xác nhận báo giá hoặc chờ sửa chữa.");
+            }
+
+            // Xóa linh kiện dự kiến trước để trigger trg_CTLK_KiemTra hoàn kho tồn
+            try (PreparedStatement psDel = c.prepareStatement("DELETE FROM ChiTietLinhKien WHERE maPhieu = ?")) {
+                psDel.setString(1, maPhieu.trim());
+                psDel.executeUpdate();
+            }
+
+            String note = (lyDoHuy != null && !lyDoHuy.isBlank())
+                    ? "[Lý do hủy]: " + lyDoHuy.trim()
+                    : "[Đã hủy phiếu]";
+            if (oldNote != null && !oldNote.isBlank()) {
+                note = oldNote.trim() + "\n" + note;
+            }
+            if (note.length() > 500) {
+                note = note.substring(0, 500);
+            }
+
+            String sqlCancel = """
+                    UPDATE PhieuTiepNhanSuaChua
+                    SET trangThai = 'DA_HUY', ghiChuKyThuat = ?
+                    WHERE maPhieu = ? AND trangThai IN ('DANG_KIEM_TRA', 'CHO_BAO_GIA', 'CHO_SUA')
+                    """;
+            try (PreparedStatement ps = c.prepareStatement(sqlCancel)) {
+                ps.setNString(1, note);
+                ps.setString(2, maPhieu.trim());
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    /**
+     * Cập nhật thông tin chung của phiếu tiếp nhận - sửa chữa (khi chưa HOAN_TAT / DA_HUY).
      * Cho phép chỉnh sửa: KTV phụ trách, số km tiếp nhận, mức nhiên liệu, yêu cầu, hiện trạng, hẹn trả, ghi chú.
      */
     public boolean updateThongTinChung(
@@ -242,7 +353,7 @@ public class PhieuTiepNhanSuaChuaDao {
                 tinhTrangXe = ?,
                 thoiGianHenTra = ?,
                 ghiChuKyThuat = ?
-            WHERE maPhieu = ? AND trangThai != 'HOAN_TAT'
+            WHERE maPhieu = ? AND trangThai NOT IN ('HOAN_TAT', 'DA_HUY')
             """;
         try (Connection c = ConnectDB.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             if (maNVKyThuat != null && !maNVKyThuat.isBlank()) {
@@ -266,34 +377,101 @@ public class PhieuTiepNhanSuaChuaDao {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 3. THÊM / XÓA CHI TIẾT DỊCH VỤ (Kiểm tra chưa HOAN_TAT)
+    // 3. THÊM / XÓA / PHÂN CÔNG KTV CHO CHI TIẾT DỊCH VỤ
     // ─────────────────────────────────────────────────────────────────────────
+    public static boolean hasServiceKtvColumns(Connection c) {
+        try (PreparedStatement ps = c.prepareStatement("SELECT COL_LENGTH('ChiTietDichVu', 'maNVKyThuat')");
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() && rs.getObject(1) != null;
+        } catch (SQLException ignored) {
+            return false;
+        }
+    }
+
     public boolean themChiTietDichVu(String maPhieu, String maDichVu, int soLuong, double donGia, String ghiChu) throws SQLException {
+        return themChiTietDichVu(maPhieu, maDichVu, soLuong, donGia, ghiChu, null);
+    }
+
+    public boolean themChiTietDichVu(String maPhieu, String maDichVu, int soLuong, double donGia, String ghiChu, String maNVKyThuat) throws SQLException {
         kiemTraChuaHoanTat(maPhieu);
 
-        String sql = """
-                MERGE ChiTietDichVu AS target
-                USING (SELECT ? AS maPhieu, ? AS maDichVu) AS source
-                ON (target.maPhieu = source.maPhieu AND target.maDichVu = source.maDichVu)
-                WHEN MATCHED THEN
-                    UPDATE SET soLuong = target.soLuong + ?, donGiaThucHien = ?, ghiChu = ?
-                WHEN NOT MATCHED THEN
-                    INSERT (maPhieu, maDichVu, soLuong, donGiaThucHien, ghiChu)
-                    VALUES (?, ?, ?, ?, ?);
-                """;
-        try (Connection c = ConnectDB.getConnection();
-             PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, maPhieu);
-            ps.setString(2, maDichVu);
-            ps.setInt(3, soLuong);
-            ps.setDouble(4, donGia);
-            ps.setString(5, ghiChu);
-            ps.setString(6, maPhieu);
-            ps.setString(7, maDichVu);
-            ps.setInt(8, soLuong);
-            ps.setDouble(9, donGia);
-            ps.setString(10, ghiChu);
-            return ps.executeUpdate() > 0;
+        try (Connection c = ConnectDB.getConnection()) {
+            boolean withSvcKtv = hasServiceKtvColumns(c);
+            if (!withSvcKtv) {
+                String sql = """
+                        MERGE ChiTietDichVu AS target
+                        USING (SELECT ? AS maPhieu, ? AS maDichVu) AS source
+                        ON (target.maPhieu = source.maPhieu AND target.maDichVu = source.maDichVu)
+                        WHEN MATCHED THEN
+                            UPDATE SET soLuong = target.soLuong + ?, donGiaThucHien = ?, ghiChu = ?
+                        WHEN NOT MATCHED THEN
+                            INSERT (maPhieu, maDichVu, soLuong, donGiaThucHien, ghiChu)
+                            VALUES (?, ?, ?, ?, ?);
+                        """;
+                try (PreparedStatement ps = c.prepareStatement(sql)) {
+                    ps.setString(1, maPhieu);
+                    ps.setString(2, maDichVu);
+                    ps.setInt(3, soLuong);
+                    ps.setDouble(4, donGia);
+                    ps.setString(5, ghiChu);
+                    ps.setString(6, maPhieu);
+                    ps.setString(7, maDichVu);
+                    ps.setInt(8, soLuong);
+                    ps.setDouble(9, donGia);
+                    ps.setString(10, ghiChu);
+                    return ps.executeUpdate() > 0;
+                }
+            }
+
+            String sql = """
+                    MERGE ChiTietDichVu AS target
+                    USING (SELECT ? AS maPhieu, ? AS maDichVu) AS source
+                    ON (target.maPhieu = source.maPhieu AND target.maDichVu = source.maDichVu)
+                    WHEN MATCHED THEN
+                        UPDATE SET soLuong = target.soLuong + ?,
+                                   donGiaThucHien = ?,
+                                   ghiChu = COALESCE(?, target.ghiChu),
+                                   maNVKyThuat = COALESCE(?, target.maNVKyThuat)
+                    WHEN NOT MATCHED THEN
+                        INSERT (maPhieu, maDichVu, maNVKyThuat, soLuong, donGiaThucHien, trangThai, ghiChu)
+                        VALUES (?, ?, ?, ?, ?, 'CHO_SUA', ?);
+                    """;
+            String ktvParam = (maNVKyThuat != null && !maNVKyThuat.isBlank()) ? maNVKyThuat.trim() : null;
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setString(1, maPhieu);
+                ps.setString(2, maDichVu);
+                ps.setInt(3, soLuong);
+                ps.setDouble(4, donGia);
+                if (ghiChu != null) ps.setNString(5, ghiChu); else ps.setNull(5, Types.NVARCHAR);
+                if (ktvParam != null) ps.setString(6, ktvParam); else ps.setNull(6, Types.VARCHAR);
+                ps.setString(7, maPhieu);
+                ps.setString(8, maDichVu);
+                if (ktvParam != null) ps.setString(9, ktvParam); else ps.setNull(9, Types.VARCHAR);
+                ps.setInt(10, soLuong);
+                ps.setDouble(11, donGia);
+                if (ghiChu != null) ps.setNString(12, ghiChu); else ps.setNull(12, Types.NVARCHAR);
+                return ps.executeUpdate() > 0;
+            }
+        }
+    }
+
+    public boolean capNhatKtvChoDichVu(String maPhieu, String maDichVu, String maNVKyThuat) throws SQLException {
+        kiemTraChuaHoanTat(maPhieu);
+        try (Connection c = ConnectDB.getConnection()) {
+            if (!hasServiceKtvColumns(c)) {
+                throw new SQLException("CSDL chưa có cột phân công KTV cho từng dịch vụ. Hãy chạy sql/03_CapNhatQuyTrinhKiemTraBaoGia.sql.");
+            }
+            String sql = "UPDATE ChiTietDichVu SET maNVKyThuat = ? WHERE maPhieu = ? AND maDichVu = ?";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                if (maNVKyThuat != null && !maNVKyThuat.isBlank()) {
+                    ps.setString(1, maNVKyThuat.trim());
+                } else {
+                    ps.setNull(1, Types.VARCHAR);
+                }
+                ps.setString(2, maPhieu.trim());
+                ps.setString(3, maDichVu.trim());
+                return ps.executeUpdate() > 0;
+            }
         }
     }
 
@@ -396,7 +574,7 @@ public class PhieuTiepNhanSuaChuaDao {
         List<Object> params = new ArrayList<>();
 
         if (maNVKyThuat != null && !maNVKyThuat.isBlank()) {
-            sql.append(" AND (p.maNVKyThuat = ? OR (p.maNVKyThuat IS NULL AND p.trangThai = 'CHO_SUA')) ");
+            sql.append(" AND (p.maNVKyThuat = ? OR (p.maNVKyThuat IS NULL AND p.trangThai IN ('DANG_KIEM_TRA', 'CHO_SUA'))) ");
             params.add(maNVKyThuat.trim());
         }
         if (trangThai != null) {
@@ -505,32 +683,65 @@ public class PhieuTiepNhanSuaChuaDao {
     }
 
     public List<ChiTietDichVu> layChiTietDichVu(String maPhieu) throws SQLException {
-        String sql = """
-                SELECT cdv.maPhieu, cdv.maDichVu, cdv.soLuong, cdv.donGiaThucHien, cdv.ghiChu,
-                       dv.tenDichVu, dv.thoiGianUocTinh
-                FROM ChiTietDichVu cdv
-                JOIN DichVu dv ON cdv.maDichVu = dv.maDichVu
-                WHERE cdv.maPhieu = ?
-                ORDER BY dv.tenDichVu
-                """;
         List<ChiTietDichVu> list = new ArrayList<>();
-        try (Connection c = ConnectDB.getConnection();
-             PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, maPhieu);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    DichVu dv = new DichVu(rs.getString("maDichVu"));
-                    dv.setTenDichVu(rs.getString("tenDichVu"));
-                    dv.setThoiGianUocTinh(rs.getDouble("thoiGianUocTinh"));
+        try (Connection c = ConnectDB.getConnection()) {
+            boolean withSvcKtv = hasServiceKtvColumns(c);
+            boolean withSpec = false;
+            try (PreparedStatement psCol = c.prepareStatement("SELECT COL_LENGTH('NhanVien', 'chuyenNganh')");
+                 ResultSet rsCol = psCol.executeQuery()) {
+                withSpec = rsCol.next() && rsCol.getObject(1) != null;
+            } catch (SQLException ignored) { }
 
-                    ChiTietDichVu ct = new ChiTietDichVu(
-                            null,
-                            dv,
-                            rs.getInt("soLuong"),
-                            rs.getDouble("donGiaThucHien"),
-                            rs.getString("ghiChu")
-                    );
-                    list.add(ct);
+            String sql = withSvcKtv
+                    ? "SELECT cdv.maPhieu, cdv.maDichVu, cdv.soLuong, cdv.donGiaThucHien, cdv.ghiChu, "
+                        + "cdv.trangThai, cdv.thoiGianBatDau, cdv.thoiGianHoanThanh, "
+                        + "COALESCE(cdv.maNVKyThuat, p.maNVKyThuat) AS maKtvThucHien, "
+                        + "ktv.hoTen AS tenKtv, "
+                        + (withSpec ? "ktv.chuyenNganh AS chuyenNganhKtv, " : "CAST(NULL AS NVARCHAR(100)) AS chuyenNganhKtv, ")
+                        + "dv.tenDichVu, dv.thoiGianUocTinh "
+                        + "FROM ChiTietDichVu cdv "
+                        + "JOIN PhieuTiepNhanSuaChua p ON p.maPhieu = cdv.maPhieu "
+                        + "JOIN DichVu dv ON cdv.maDichVu = dv.maDichVu "
+                        + "LEFT JOIN NhanVien ktv ON ktv.maNV = COALESCE(cdv.maNVKyThuat, p.maNVKyThuat) "
+                        + "WHERE cdv.maPhieu = ? ORDER BY dv.tenDichVu"
+                    : "SELECT cdv.maPhieu, cdv.maDichVu, cdv.soLuong, cdv.donGiaThucHien, cdv.ghiChu, "
+                        + "dv.tenDichVu, dv.thoiGianUocTinh "
+                        + "FROM ChiTietDichVu cdv "
+                        + "JOIN DichVu dv ON cdv.maDichVu = dv.maDichVu "
+                        + "WHERE cdv.maPhieu = ? ORDER BY dv.tenDichVu";
+
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                ps.setString(1, maPhieu);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        DichVu dv = new DichVu(rs.getString("maDichVu"));
+                        dv.setTenDichVu(rs.getString("tenDichVu"));
+                        dv.setThoiGianUocTinh(rs.getDouble("thoiGianUocTinh"));
+
+                        ChiTietDichVu ct = new ChiTietDichVu(
+                                null,
+                                dv,
+                                rs.getInt("soLuong"),
+                                rs.getDouble("donGiaThucHien"),
+                                rs.getString("ghiChu")
+                        );
+                        if (withSvcKtv) {
+                            String maKtv = rs.getString("maKtvThucHien");
+                            if (maKtv != null && !maKtv.isBlank()) {
+                                NhanVien ktv = new NhanVien();
+                                ktv.setMaNV(maKtv);
+                                ktv.setHoTen(rs.getString("tenKtv"));
+                                ktv.setChuyenNganh(rs.getString("chuyenNganhKtv"));
+                                ct.setNhanVienKyThuat(ktv);
+                            }
+                            ct.setTrangThai(rs.getString("trangThai"));
+                            Timestamp tsBd = rs.getTimestamp("thoiGianBatDau");
+                            if (tsBd != null) ct.setThoiGianBatDau(tsBd.toLocalDateTime());
+                            Timestamp tsHt = rs.getTimestamp("thoiGianHoanThanh");
+                            if (tsHt != null) ct.setThoiGianHoanThanh(tsHt.toLocalDateTime());
+                        }
+                        list.add(ct);
+                    }
                 }
             }
         }
@@ -583,8 +794,9 @@ public class PhieuTiepNhanSuaChuaDao {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     String status = rs.getString(1);
-                    if ("HOAN_TAT".equalsIgnoreCase(status)) {
-                        throw new IllegalStateException("Phiếu sửa chữa " + maPhieu + " đã HOÀN TẤT - Bị khóa hoàn toàn để chống gian lận.");
+                    if ("HOAN_TAT".equalsIgnoreCase(status) || "DA_HUY".equalsIgnoreCase(status)) {
+                        throw new IllegalStateException("Phiếu sửa chữa " + maPhieu
+                                + " đã ở trạng thái " + status + " - Bị khóa hoàn toàn để chống gian lận.");
                     }
                 }
             }

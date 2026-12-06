@@ -1,5 +1,6 @@
 package gui.panel;
 
+import bus.PhieuTiepNhanSuaChuaBus;
 import com.formdev.flatlaf.FlatClientProperties;
 import dao.PhieuTiepNhanSuaChuaDao;
 import dao.PhieuTiepNhanSuaChuaDao.PhieuTiepNhanSuaChuaRow;
@@ -15,6 +16,7 @@ import gui.component.UI;
 import gui.dialog.ChiTietPhieuModalDialog;
 import gui.dialog.LapPhieuModalDialog;
 import gui.dialog.SuaPhieuModalDialog;
+import gui.dialog.ThanhToanHoaDonModalDialog;
 import gui.dialog.TraCuuKhachHangDialog;
 import util.RoundedPanel;
 
@@ -26,7 +28,10 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
@@ -41,6 +46,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Point;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyAdapter;
@@ -71,16 +77,21 @@ public final class TiepNhanXePanel extends BasePanel {
     private final JTextField txtTimKiem = new JTextField();
     private final JComboBox<String> cboLocTrangThai = new JComboBox<>(new String[]{
             "-- Tất cả trạng thái --",
+            "Đang kiểm tra (DANG_KIEM_TRA)",
+            "Chờ xác nhận báo giá (CHO_BAO_GIA)",
             "Chờ sửa chữa (CHO_SUA)",
             "Đang sửa chữa (DANG_SUA)",
             "Chờ linh kiện (CHO_LINH_KIEN)",
-            "Hoàn tất (HOAN_TAT)"
+            "Hoàn tất (HOAN_TAT)",
+            "Đã thanh toán (DA_THANH_TOAN)",
+            "Đã hủy (DA_HUY)"
     });
     private final JButton btnTim = UI.primaryButton("Tìm kiếm");
     private final JButton btnLamMoi = UI.secondaryButton("Làm mới");
 
     // Action buttons
     private final JButton btnXemChiTiet = UI.secondaryButton("Xem chi tiết");
+    private final JButton btnSuaPhieu = UI.secondaryButton("Sửa / Phân công");
     private final JButton btnThemPhieu = UI.primaryButton("+ Tạo phiếu tiếp nhận");
 
     private final JLabel lblSoLuong = UI.muted("Đang tải dữ liệu...");
@@ -91,13 +102,15 @@ public final class TiepNhanXePanel extends BasePanel {
 
         // Nút hành động trên tiêu đề
         btnXemChiTiet.setEnabled(false);
+        btnSuaPhieu.setEnabled(false);
         actions.add(btnXemChiTiet);
+        actions.add(btnSuaPhieu);
         actions.add(btnThemPhieu);
 
         // Khởi tạo bảng danh sách phiếu
         String[] cols = {
                 "STT", "Mã phiếu", "Thời gian tiếp nhận", "Biển số xe",
-                "Hãng & Dòng xe", "Khách hàng", "Số điện thoại", "Kỹ thuật viên chính", "Trạng thái"
+                "Hãng & Dòng xe", "Khách hàng", "Số điện thoại", "Trạng thái"
         };
         modelPhieu = new DefaultTableModel(cols, 0) {
             @Override
@@ -109,7 +122,7 @@ public final class TiepNhanXePanel extends BasePanel {
         initShortcuts();
         initEvents();
 
-        loadData();
+        lblSoLuong.setText("Nhập từ khóa hoặc chọn trạng thái để tra cứu phiếu tiếp nhận.");
     }
 
     private void buildContent() {
@@ -157,20 +170,19 @@ public final class TiepNhanXePanel extends BasePanel {
         // Thiết lập bảng
         tblPhieu.setRowHeight(36);
         tblPhieu.getColumnModel().getColumn(0).setPreferredWidth(45);
-        tblPhieu.getColumnModel().getColumn(1).setPreferredWidth(125);
-        tblPhieu.getColumnModel().getColumn(2).setPreferredWidth(135);
-        tblPhieu.getColumnModel().getColumn(3).setPreferredWidth(105);
-        tblPhieu.getColumnModel().getColumn(4).setPreferredWidth(130);
-        tblPhieu.getColumnModel().getColumn(5).setPreferredWidth(145);
-        tblPhieu.getColumnModel().getColumn(6).setPreferredWidth(105);
-        tblPhieu.getColumnModel().getColumn(7).setPreferredWidth(140);
-        tblPhieu.getColumnModel().getColumn(8).setPreferredWidth(130);
+        tblPhieu.getColumnModel().getColumn(1).setPreferredWidth(140);
+        tblPhieu.getColumnModel().getColumn(2).setPreferredWidth(145);
+        tblPhieu.getColumnModel().getColumn(3).setPreferredWidth(110);
+        tblPhieu.getColumnModel().getColumn(4).setPreferredWidth(155);
+        tblPhieu.getColumnModel().getColumn(5).setPreferredWidth(160);
+        tblPhieu.getColumnModel().getColumn(6).setPreferredWidth(115);
+        tblPhieu.getColumnModel().getColumn(7).setPreferredWidth(150);
 
         DefaultTableCellRenderer centerRender = new DefaultTableCellRenderer();
         centerRender.setHorizontalAlignment(SwingConstants.CENTER);
         tblPhieu.getColumnModel().getColumn(0).setCellRenderer(centerRender);
 
-        tblPhieu.getColumnModel().getColumn(8).setCellRenderer(new TrangThaiBadgeRenderer());
+        tblPhieu.getColumnModel().getColumn(7).setCellRenderer(new TrangThaiBadgeRenderer());
 
         JScrollPane scroll = new JScrollPane(tblPhieu);
         scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1));
@@ -206,15 +218,29 @@ public final class TiepNhanXePanel extends BasePanel {
         int idx = cboLocTrangThai.getSelectedIndex();
 
         TrangThaiPhieu tt = switch (idx) {
-            case 1 -> TrangThaiPhieu.CHO_SUA;
-            case 2 -> TrangThaiPhieu.DANG_SUA;
-            case 3 -> TrangThaiPhieu.CHO_LINH_KIEN;
-            case 4 -> TrangThaiPhieu.HOAN_TAT;
+            case 1 -> TrangThaiPhieu.DANG_KIEM_TRA;
+            case 2 -> TrangThaiPhieu.CHO_BAO_GIA;
+            case 3 -> TrangThaiPhieu.CHO_SUA;
+            case 4 -> TrangThaiPhieu.DANG_SUA;
+            case 5 -> TrangThaiPhieu.CHO_LINH_KIEN;
+            case 6 -> TrangThaiPhieu.HOAN_TAT;
+            case 7 -> TrangThaiPhieu.DA_THANH_TOAN;
+            case 8 -> TrangThaiPhieu.DA_HUY;
             default -> null;
         };
 
+        if (kw.isEmpty() && tt == null) {
+            dsPhieu = new ArrayList<>();
+            modelPhieu.setRowCount(0);
+            btnXemChiTiet.setEnabled(false);
+            btnSuaPhieu.setEnabled(false);
+            lblSoLuong.setText("Nhập từ khóa hoặc chọn trạng thái để tra cứu phiếu tiếp nhận.");
+            return;
+        }
+
         lblSoLuong.setText("Đang tải dữ liệu...");
         btnXemChiTiet.setEnabled(false);
+        btnSuaPhieu.setEnabled(false);
 
         try {
             dsPhieu = phieuDao.layDanhSachChoTiepNhanVien(kw, tt, null, null);
@@ -231,6 +257,7 @@ public final class TiepNhanXePanel extends BasePanel {
         if (dsPhieu == null || dsPhieu.isEmpty()) {
             lblSoLuong.setText("Không tìm thấy phiếu tiếp nhận nào phù hợp.");
             btnXemChiTiet.setEnabled(false);
+            btnSuaPhieu.setEnabled(false);
             return;
         }
 
@@ -243,22 +270,26 @@ public final class TiepNhanXePanel extends BasePanel {
                     row.thongTinXe() != null ? row.thongTinXe() : "--",
                     row.tenKH() != null ? row.tenKH() : "--",
                     row.sdtKH() != null ? row.sdtKH() : "--",
-                    row.tenNVKyThuat() != null ? row.tenNVKyThuat() : "-- Chưa phân công --",
-                    row.trangThai() != null ? row.trangThai() : "CHO_SUA"
+                    row.trangThai() != null ? row.trangThai() : "DANG_KIEM_TRA"
             });
         }
 
         lblSoLuong.setText("Hiển thị " + dsPhieu.size() + " phiếu tiếp nhận");
         btnXemChiTiet.setEnabled(false);
+        btnSuaPhieu.setEnabled(false);
     }
 
     public void apDungBoLocTuNgoai(TrangThaiPhieu tt, String tuKhoa) {
         if (tt != null) {
             switch (tt) {
-                case CHO_SUA -> cboLocTrangThai.setSelectedIndex(1);
-                case DANG_SUA -> cboLocTrangThai.setSelectedIndex(2);
-                case CHO_LINH_KIEN -> cboLocTrangThai.setSelectedIndex(3);
-                case HOAN_TAT -> cboLocTrangThai.setSelectedIndex(4);
+                case DANG_KIEM_TRA -> cboLocTrangThai.setSelectedIndex(1);
+                case CHO_BAO_GIA -> cboLocTrangThai.setSelectedIndex(2);
+                case CHO_SUA -> cboLocTrangThai.setSelectedIndex(3);
+                case DANG_SUA -> cboLocTrangThai.setSelectedIndex(4);
+                case CHO_LINH_KIEN -> cboLocTrangThai.setSelectedIndex(5);
+                case HOAN_TAT -> cboLocTrangThai.setSelectedIndex(6);
+                case DA_THANH_TOAN -> cboLocTrangThai.setSelectedIndex(7);
+                case DA_HUY -> cboLocTrangThai.setSelectedIndex(8);
             }
         } else {
             cboLocTrangThai.setSelectedIndex(0);
@@ -291,6 +322,117 @@ public final class TiepNhanXePanel extends BasePanel {
         int row = tblPhieu.getSelectedRow();
         if (row < 0 || row >= dsPhieu.size()) return;
         moModalXemChiTiet(dsPhieu.get(row).maPhieu());
+    }
+
+    public void moModalSuaPhieu(String maPhieu) {
+        if (maPhieu == null || maPhieu.isBlank()) return;
+        try {
+            PhieuTiepNhanSuaChua p = phieuDao.findById(maPhieu);
+            if (p == null) {
+                Msg.error(this, "Không tìm thấy thông tin phiếu " + maPhieu);
+                return;
+            }
+            if (p.getTrangThai() != TrangThaiPhieu.DANG_KIEM_TRA && p.getTrangThai() != TrangThaiPhieu.CHO_BAO_GIA) {
+                Msg.error(this, "Chỉ cho phép sửa phiếu ở trạng thái 'Đang kiểm tra' hoặc 'Chờ xác nhận báo giá'.");
+                return;
+            }
+            Window parent = SwingUtilities.getWindowAncestor(this);
+            SuaPhieuModalDialog dlg = new SuaPhieuModalDialog(parent, p, this::loadData);
+            dlg.setVisible(true);
+        } catch (Exception ex) {
+            Msg.error(this, "Lỗi mở form sửa phiếu: " + ex.getMessage());
+        }
+    }
+
+    private void onSuaPhieuSelected() {
+        int row = tblPhieu.getSelectedRow();
+        if (row < 0 || row >= dsPhieu.size()) return;
+        moModalSuaPhieu(dsPhieu.get(row).maPhieu());
+    }
+
+    private void onDuyetBaoGiaNhanh(PhieuTiepNhanSuaChuaRow row) {
+        if (row == null) return;
+        if (!Msg.confirm(this, "Xác nhận khách đã duyệt báo giá cho phiếu " + row.maPhieu() + " (" + row.bienSo() + ")?\nPhiếu sẽ chuyển sang trạng thái Chờ sửa chữa.")) {
+            return;
+        }
+        try {
+            new PhieuTiepNhanSuaChuaBus().duyetBaoGia(row.maPhieu());
+            Msg.info(this, "Đã duyệt báo giá. Phiếu " + row.maPhieu() + " đã chuyển sang Chờ sửa chữa.");
+            loadData();
+        } catch (Exception ex) {
+            Msg.error(this, "Lỗi duyệt báo giá: " + ex.getMessage());
+        }
+    }
+
+    private void onHuyPhieuNhanh(PhieuTiepNhanSuaChuaRow row) {
+        if (row == null) return;
+        String lyDo = JOptionPane.showInputDialog(
+                this,
+                "Nhập lý do hủy phiếu " + row.maPhieu() + " (" + row.bienSo() + "):",
+                "Hủy phiếu tiếp nhận",
+                JOptionPane.WARNING_MESSAGE);
+        if (lyDo == null) return;
+        try {
+            new PhieuTiepNhanSuaChuaBus().huyPhieu(row.maPhieu(), lyDo);
+            Msg.info(this, "Đã hủy phiếu " + row.maPhieu() + ".");
+            loadData();
+        } catch (Exception ex) {
+            Msg.error(this, "Lỗi hủy phiếu: " + ex.getMessage());
+        }
+    }
+
+    private void showRowContextMenu(MouseEvent e) {
+        Point pt = e.getPoint();
+        int rowIdx = tblPhieu.rowAtPoint(pt);
+        if (rowIdx < 0 || rowIdx >= dsPhieu.size()) return;
+        tblPhieu.setRowSelectionInterval(rowIdx, rowIdx);
+        PhieuTiepNhanSuaChuaRow row = dsPhieu.get(rowIdx);
+        String tt = row.trangThai() != null ? row.trangThai() : "";
+        boolean editable = TrangThaiPhieu.DANG_KIEM_TRA.name().equals(tt)
+                || TrangThaiPhieu.CHO_BAO_GIA.name().equals(tt);
+        boolean canCancel = TrangThaiPhieu.DANG_KIEM_TRA.name().equals(tt)
+                || TrangThaiPhieu.CHO_BAO_GIA.name().equals(tt)
+                || TrangThaiPhieu.CHO_SUA.name().equals(tt);
+
+        JPopupMenu menu = new JPopupMenu();
+        boolean isChoBaoGia = TrangThaiPhieu.CHO_BAO_GIA.name().equals(tt);
+        JMenuItem miDetail = new JMenuItem(isChoBaoGia
+                ? "Xem báo giá & Phân công KTV"
+                : "Xem chi tiết phiếu");
+        miDetail.addActionListener(ev -> moModalXemChiTiet(row.maPhieu()));
+        menu.add(miDetail);
+
+        boolean isPostInspection = isChoBaoGia
+                || TrangThaiPhieu.CHO_SUA.name().equals(tt)
+                || TrangThaiPhieu.DANG_SUA.name().equals(tt)
+                || TrangThaiPhieu.CHO_LINH_KIEN.name().equals(tt);
+        JMenuItem miEdit = new JMenuItem(isPostInspection
+                ? "Sửa phiếu / Điều chỉnh dịch vụ"
+                : "Sửa thông tin / Phân công KTV");
+        miEdit.setEnabled(editable);
+        miEdit.addActionListener(ev -> moModalSuaPhieu(row.maPhieu()));
+        menu.add(miEdit);
+
+        if (TrangThaiPhieu.HOAN_TAT.name().equals(tt)) {
+            menu.addSeparator();
+            JMenuItem miPay = new JMenuItem("Thanh toán / Lập hóa đơn");
+            miPay.addActionListener(ev -> {
+                ThanhToanHoaDonModalDialog dlg = new ThanhToanHoaDonModalDialog(
+                        SwingUtilities.getWindowAncestor(this), row.maPhieu(), this::loadData);
+                dlg.setVisible(true);
+            });
+            menu.add(miPay);
+        }
+
+        if (canCancel) {
+            menu.addSeparator();
+            JMenuItem miCancel = new JMenuItem("Hủy phiếu tiếp nhận");
+            miCancel.setForeground(Theme.DANGER);
+            miCancel.addActionListener(ev -> onHuyPhieuNhanh(row));
+            menu.add(miCancel);
+        }
+
+        menu.show(tblPhieu, pt.x, pt.y);
     }
 
     @Override
@@ -331,18 +473,45 @@ public final class TiepNhanXePanel extends BasePanel {
             int row = tblPhieu.getSelectedRow();
             boolean coChon = (row >= 0 && row < dsPhieu.size());
             btnXemChiTiet.setEnabled(coChon);
+            boolean coSua = false;
+            if (coChon) {
+                String tt = dsPhieu.get(row).trangThai();
+                btnXemChiTiet.setText(TrangThaiPhieu.CHO_BAO_GIA.name().equals(tt)
+                        ? "Xem báo giá & Phân công"
+                        : "Xem chi tiết");
+                coSua = TrangThaiPhieu.DANG_KIEM_TRA.name().equals(tt)
+                        || TrangThaiPhieu.CHO_BAO_GIA.name().equals(tt);
+            } else {
+                btnXemChiTiet.setText("Xem chi tiết");
+            }
+            btnSuaPhieu.setEnabled(coSua);
         });
 
         tblPhieu.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && tblPhieu.getSelectedRow() >= 0) {
+                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e) && tblPhieu.getSelectedRow() >= 0) {
                     onXemChiTietSelected();
+                }
+            }
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (e.isPopupTrigger()) {
+                    showRowContextMenu(e);
+                }
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (e.isPopupTrigger()) {
+                    showRowContextMenu(e);
                 }
             }
         });
 
         btnXemChiTiet.addActionListener(e -> onXemChiTietSelected());
+        btnSuaPhieu.addActionListener(e -> onSuaPhieuSelected());
         btnThemPhieu.addActionListener(e -> moModalLapPhieu(null, null));
     }
 
@@ -363,6 +532,16 @@ public final class TiepNhanXePanel extends BasePanel {
             Color fg;
 
             switch (val) {
+                case "DANG_KIEM_TRA" -> {
+                    text = "Đang kiểm tra";
+                    bg = new Color(0xEFF6FF);
+                    fg = new Color(0x1D4ED8);
+                }
+                case "CHO_BAO_GIA" -> {
+                    text = "Chờ xác nhận báo giá";
+                    bg = new Color(0xFFFBEB);
+                    fg = new Color(0xB45309);
+                }
                 case "CHO_SUA" -> {
                     text = "Chờ sửa chữa";
                     bg = new Color(0xFEF3C7);
@@ -382,6 +561,16 @@ public final class TiepNhanXePanel extends BasePanel {
                     text = "Hoàn tất";
                     bg = new Color(0xD1FAE5);
                     fg = new Color(0x065F46);
+                }
+                case "DA_THANH_TOAN" -> {
+                    text = "Đã thanh toán";
+                    bg = new Color(0xE0F2FE);
+                    fg = new Color(0x0369A1);
+                }
+                case "DA_HUY" -> {
+                    text = "Đã hủy";
+                    bg = new Color(0xFEE2E2);
+                    fg = new Color(0xB91C1C);
                 }
                 default -> {
                     text = val;

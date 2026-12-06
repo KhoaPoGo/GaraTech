@@ -54,6 +54,8 @@ public final class TiepNhanDashboardDao {
             int chuaPhanCongKTV,
             int dangSua,
             int hoanTatChoGiao,
+            int dangKiemTra,
+            int choBaoGia,
             int choSua,
             int choLinhKien,
             List<KtvWorkloadRow> dsKtvWorkload,
@@ -66,6 +68,8 @@ public final class TiepNhanDashboardDao {
         int chuaPhanCongKTV = 0;
         int dangSua = 0;
         int hoanTatChoGiao = 0;
+        int dangKiemTra = 0;
+        int choBaoGia = 0;
         int choSua = 0;
         int choLinhKien = 0;
         List<KtvWorkloadRow> dsKtvWorkload = new ArrayList<>();
@@ -80,18 +84,20 @@ public final class TiepNhanDashboardDao {
             }
 
             // 2. Số xe cần phân công KTV (chưa có KTV phụ trách)
-            String sqlNoKtv = "SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai IN ('CHO_SUA', 'DANG_SUA') AND (maNVKyThuat IS NULL OR LTRIM(RTRIM(maNVKyThuat)) = '')";
+            String sqlNoKtv = "SELECT COUNT(*) FROM PhieuTiepNhanSuaChua WHERE trangThai IN ('DANG_KIEM_TRA', 'CHO_BAO_GIA', 'CHO_SUA', 'DANG_SUA') AND (maNVKyThuat IS NULL OR LTRIM(RTRIM(maNVKyThuat)) = '')";
             try (PreparedStatement ps = c.prepareStatement(sqlNoKtv); ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) chuaPhanCongKTV = rs.getInt(1);
             }
 
-            // 3. Phân bổ theo 4 trạng thái
+            // 3. Phân bổ theo trạng thái
             String sqlStatus = "SELECT trangThai, COUNT(*) FROM PhieuTiepNhanSuaChua GROUP BY trangThai";
             try (PreparedStatement ps = c.prepareStatement(sqlStatus); ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String tt = rs.getString(1);
                     int count = rs.getInt(2);
-                    if ("CHO_SUA".equalsIgnoreCase(tt)) choSua = count;
+                    if ("DANG_KIEM_TRA".equalsIgnoreCase(tt)) dangKiemTra = count;
+                    else if ("CHO_BAO_GIA".equalsIgnoreCase(tt)) choBaoGia = count;
+                    else if ("CHO_SUA".equalsIgnoreCase(tt)) choSua = count;
                     else if ("DANG_SUA".equalsIgnoreCase(tt)) dangSua = count;
                     else if ("CHO_LINH_KIEN".equalsIgnoreCase(tt)) choLinhKien = count;
                     else if ("HOAN_TAT".equalsIgnoreCase(tt)) hoanTatChoGiao = count;
@@ -101,7 +107,7 @@ public final class TiepNhanDashboardDao {
             // 4. Tải công việc kỹ thuật viên (SẮP XẾP TỪ BÉ ĐẾN LỚN để ưu tiên thợ rảnh)
             String sqlKtvWorkload = """
                 SELECT nv.maNV, nv.hoTen, 
-                       COUNT(CASE WHEN p.trangThai IN ('CHO_SUA', 'DANG_SUA', 'CHO_LINH_KIEN') THEN 1 END) AS soXe
+                       COUNT(CASE WHEN p.trangThai NOT IN ('HOAN_TAT', 'DA_HUY') THEN 1 END) AS soXe
                 FROM NhanVien nv
                 LEFT JOIN PhieuTiepNhanSuaChua p ON p.maNVKyThuat = nv.maNV
                 WHERE nv.vaiTro = N'Kỹ thuật viên' AND nv.dangLam = 1
@@ -153,7 +159,7 @@ public final class TiepNhanDashboardDao {
                 }
             }
 
-            // 6. Danh sách xe đang xử lý trong xưởng (CHO_SUA, DANG_SUA, CHO_LINH_KIEN)
+            // 6. Danh sách xe đang xử lý trong xưởng (chưa hoàn tất / chưa hủy)
             String sqlLive = """
                 SELECT p.maPhieu, p.bienSo, kh.hoTen, kh.soDienThoai, nv.hoTen AS tenKTV, 
                        p.ngayGioTiepNhan, p.trangThai, p.yeuCauBanDau
@@ -161,7 +167,7 @@ public final class TiepNhanDashboardDao {
                 JOIN Xe x ON x.bienSo = p.bienSo
                 JOIN KhachHang kh ON kh.maKH = x.maKH
                 LEFT JOIN NhanVien nv ON nv.maNV = p.maNVKyThuat
-                WHERE p.trangThai IN ('CHO_SUA', 'DANG_SUA', 'CHO_LINH_KIEN')
+                WHERE p.trangThai NOT IN ('HOAN_TAT', 'DA_HUY')
                 ORDER BY p.ngayGioTiepNhan ASC
                 """;
             try (PreparedStatement ps = c.prepareStatement(sqlLive); ResultSet rs = ps.executeQuery()) {
@@ -181,6 +187,6 @@ public final class TiepNhanDashboardDao {
                 }
             }
         }
-        return new DashboardData(tiepNhanHomNay, chuaPhanCongKTV, dangSua, hoanTatChoGiao, choSua, choLinhKien, dsKtvWorkload, dsChoGiao, dsDangXuLy);
+        return new DashboardData(tiepNhanHomNay, chuaPhanCongKTV, dangSua, hoanTatChoGiao, dangKiemTra, choBaoGia, choSua, choLinhKien, dsKtvWorkload, dsChoGiao, dsDangXuLy);
     }
 }
