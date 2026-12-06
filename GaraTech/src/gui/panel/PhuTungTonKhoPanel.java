@@ -3,6 +3,7 @@ package gui.panel;
 import connectDB.ConnectDB;
 import enums.Role;
 import gui.component.BasePanel;
+import gui.component.UI;
 import util.Session;
 
 import javax.swing.*;
@@ -29,8 +30,11 @@ public class PhuTungTonKhoPanel extends BasePanel {
     private final SimpleDateFormat sdfDate = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
 
     public PhuTungTonKhoPanel() {
-        super("Phụ tùng & tồn kho", "Quản lý phụ tùng và tồn kho kho hàng", "");
+        super("KHO", "Phụ tùng và tồn kho", "Tra cứu số lượng tồn và lịch sử nhập xuất theo phụ tùng.");
         initUI();
+    }
+
+    @Override public void onShow() {
         loadData();
     }
 
@@ -47,8 +51,8 @@ public class PhuTungTonKhoPanel extends BasePanel {
         pnlSearch.setOpaque(false);
         txtSearch = new JTextField(20);
         txtSearch.setPreferredSize(new Dimension(220, 32));
-        JButton btnTim = new JButton("Tìm kiếm");
-        btnLamMoi = new JButton("Làm mới");
+        JButton btnTim = UI.secondaryButton("Tìm kiếm");
+        btnLamMoi = UI.secondaryButton("Làm mới");
         pnlSearch.add(new JLabel("Tìm kiếm:"));
         pnlSearch.add(txtSearch);
         pnlSearch.add(btnTim);
@@ -56,19 +60,15 @@ public class PhuTungTonKhoPanel extends BasePanel {
 
         JPanel pnlActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         pnlActions.setOpaque(false);
-        btnThem = new JButton("+ Thêm phụ tùng");
-        btnThem.setBackground(new Color(37, 99, 235));
-        btnThem.setForeground(Color.WHITE);
-        btnSua = new JButton("Cập nhật");
+        btnThem = UI.primaryButton("+ Thêm phụ tùng");
+        btnSua = UI.secondaryButton("Cập nhật");
         pnlActions.add(btnThem);
         pnlActions.add(btnSua);
 
-        try {
-            if (Session.hasRole(Role.KY_THUAT_VIEN)) {
-                btnThem.setVisible(false);
-                btnSua.setVisible(false);
-            }
-        } catch (Exception ignored) {}
+        if (Session.is(Role.KY_THUAT_VIEN)) {
+            btnThem.setVisible(false);
+            btnSua.setVisible(false);
+        }
 
         pnlTop.add(pnlSearch, BorderLayout.WEST);
         pnlTop.add(pnlActions, BorderLayout.EAST);
@@ -83,7 +83,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
         modelPhuTung = new DefaultTableModel(colsPT, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        tblPhuTung = new JTable(modelPhuTung);
+        tblPhuTung = UI.table(modelPhuTung);
         tblPhuTung.setRowHeight(28);
         tblPhuTung.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
@@ -116,7 +116,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
         modelLichSu = new DefaultTableModel(colsLS, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        tblLichSu = new JTable(modelLichSu);
+        tblLichSu = UI.table(modelLichSu);
         tblLichSu.setRowHeight(26);
         JScrollPane scrollLS = new JScrollPane(tblLichSu);
         lblSubHistory = new JLabel("Lịch sử nhập / xuất kho (Bấm vào 1 phụ tùng ở trên để xem)");
@@ -132,7 +132,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
         splitPane.setBottomComponent(pnlBottom);
         content.add(splitPane, BorderLayout.CENTER);
 
-        add(content, BorderLayout.CENTER);
+        body.add(content, BorderLayout.CENTER);
 
         // Events
         btnTim.addActionListener(e -> loadData());
@@ -161,6 +161,8 @@ public class PhuTungTonKhoPanel extends BasePanel {
 
     private void loadData() {
         modelPhuTung.setRowCount(0);
+        modelLichSu.setRowCount(0);
+        lblSubHistory.setText("Chọn phụ tùng để xem lịch sử nhập / xuất kho.");
         String kw = "%" + txtSearch.getText().trim() + "%";
         String sql = "SELECT maPhuTung, tenPhuTung, loaiPhuTung, donViTinh, soLuongTon, tonKhoToiThieu, donGiaNhap, donGiaBan, viTriLuuKho "
                    + "FROM PhuTung WHERE maPhuTung LIKE ? OR tenPhuTung LIKE ? OR loaiPhuTung LIKE ?";
@@ -200,18 +202,25 @@ public class PhuTungTonKhoPanel extends BasePanel {
         modelLichSu.setRowCount(0);
         lblSubHistory.setText("Lịch sử giao dịch của phụ tùng: " + maPT);
 
-        // Truy vấn lịch sử Nhập kho từ ChiTietNhapKho & PhieuNhapKho
-        String sqlNhap = "SELECT pn.ngayNhap AS thoiGian, N'Nhập kho' AS loaiGD, pn.maPhieuNhap AS maPhieu, "
-                       + "ct.soLuongNhap AS soLuong, ct.donGiaNhap AS donGia, ct.thanhTien, nv.hoTen AS nguoiTH, ncc.tenNCC AS ghiChu "
-                       + "FROM ChiTietNhapKho ct "
-                       + "JOIN PhieuNhapKho pn ON ct.maPhieuNhap = pn.maPhieuNhap "
-                       + "LEFT JOIN NhanVien nv ON pn.maNVKho = nv.maNV "
-                       + "LEFT JOIN NhaCungCap ncc ON pn.maNCC = ncc.maNCC "
-                       + "WHERE ct.maPhuTung = ? ORDER BY pn.ngayNhap DESC";
-
+        String sql = """
+                SELECT pn.ngayNhap AS thoiGian, N'Nhập kho' AS loaiGD, pn.maPhieuNhap AS maPhieu,
+                       ct.soLuongNhap AS soLuong, ct.donGiaNhap AS donGia, ct.thanhTien,
+                       nv.hoTen AS nguoiTH, CONCAT(N'NCC: ', ncc.tenNCC) AS ghiChu
+                FROM ChiTietNhapKho ct JOIN PhieuNhapKho pn ON ct.maPhieuNhap = pn.maPhieuNhap
+                JOIN NhanVien nv ON pn.maNVKho = nv.maNV JOIN NhaCungCap ncc ON pn.maNCC = ncc.maNCC
+                WHERE ct.maPhuTung = ?
+                UNION ALL
+                SELECT px.ngayXuat, N'Xuất kho', px.maPhieuXK, -ct.soLuongXuat, ct.donGiaXuat,
+                       ct.thanhTien, nv.hoTen, px.lyDoXuat
+                FROM ChiTietXuatKho ct JOIN PhieuXuatKho px ON px.maPhieuXK = ct.maPhieuXK
+                LEFT JOIN NhanVien nv ON px.maNVKho = nv.maNV
+                WHERE ct.maPhuTung = ? AND px.trangThai = N'Đã xuất kho'
+                ORDER BY thoiGian DESC, maPhieu DESC
+                """;
         try (Connection conn = ConnectDB.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sqlNhap)) {
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, maPT);
+            ps.setString(2, maPT);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Timestamp ts = rs.getTimestamp("thoiGian");
@@ -219,16 +228,16 @@ public class PhuTungTonKhoPanel extends BasePanel {
                         ts != null ? sdfDate.format(ts) : "",
                         rs.getString("loaiGD"),
                         rs.getString("maPhieu"),
-                        "+" + rs.getInt("soLuong"),
+                        String.format("%+d", rs.getInt("soLuong")),
                         dfMoney.format(rs.getDouble("donGia")),
                         dfMoney.format(rs.getDouble("thanhTien")),
                         rs.getString("nguoiTH"),
-                        "NCC: " + (rs.getString("ghiChu") != null ? rs.getString("ghiChu") : "")
+                        rs.getString("ghiChu")
                     });
                 }
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Lỗi tải lịch sử: " + e.getMessage());
         }
     }
 

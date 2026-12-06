@@ -1,6 +1,9 @@
 package gui.panel;
 
-import connectDB.ConnectDB;
+import dao.PhieuXuatKhoDao;
+import enums.TrangThaiXuatKho;
+import gui.component.UI;
+import util.Session;
 import gui.component.BasePanel;
 
 import javax.swing.*;
@@ -11,7 +14,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.sql.*;
 import java.text.DecimalFormat;
-import java.text.SimpleDateFormat;
+import java.time.format.DateTimeFormatter;
 
 public class XuatKhoPanel extends BasePanel {
 
@@ -23,11 +26,15 @@ public class XuatKhoPanel extends BasePanel {
     private JButton btnDuyet, btnTuChoi;
 
     private final DecimalFormat df = new DecimalFormat("#,### đ");
-    private final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy HH:mm");
+    private final PhieuXuatKhoDao dao = new PhieuXuatKhoDao();
+    private final DateTimeFormatter sdf = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     public XuatKhoPanel() {
-        super("Xuất kho", "Duyệt yêu cầu xuất kho từ KTV", "");
+        super("KHO", "Duyệt xuất kho", "Kiểm tra và xử lý yêu cầu phụ tùng của kỹ thuật viên.");
         initUI();
+    }
+
+    @Override public void onShow() {
         loadYeuCau();
     }
 
@@ -44,7 +51,7 @@ public class XuatKhoPanel extends BasePanel {
 
         JPanel pnlTopBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         pnlTopBtns.setOpaque(false);
-        JButton btnRefresh = new JButton("Tải lại");
+        JButton btnRefresh = UI.secondaryButton("Tải lại");
         pnlTopBtns.add(btnRefresh);
         pnlTop.add(pnlTopBtns, BorderLayout.EAST);
         content.add(pnlTop, BorderLayout.NORTH);
@@ -53,11 +60,11 @@ public class XuatKhoPanel extends BasePanel {
         split.setResizeWeight(0.45);
         split.setBorder(null);
 
-        String[] colsYC = {"Mã Phiếu Xuất", "Mã Phiếu SC", "Người lập / KTV", "Ngày xuất / YC", "Trạng thái"};
+        String[] colsYC = {"Mã Phiếu Xuất", "Mã Phiếu SC", "Người lập / KTV", "Ngày yêu cầu", "Trạng thái"};
         modelYeuCau = new DefaultTableModel(colsYC, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        tblYeuCau = new JTable(modelYeuCau);
+        tblYeuCau = UI.table(modelYeuCau);
         tblYeuCau.setRowHeight(28);
         tblYeuCau.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane scrollYC = new JScrollPane(tblYeuCau);
@@ -67,7 +74,7 @@ public class XuatKhoPanel extends BasePanel {
         modelChiTiet = new DefaultTableModel(colsCT, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
-        tblChiTiet = new JTable(modelChiTiet);
+        tblChiTiet = UI.table(modelChiTiet);
         tblChiTiet.setRowHeight(28);
         tblChiTiet.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
             @Override
@@ -104,12 +111,8 @@ public class XuatKhoPanel extends BasePanel {
 
         JPanel pnlBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         pnlBtns.setOpaque(false);
-        btnTuChoi = new JButton("Từ chối / Hủy");
-        btnDuyet = new JButton("XÁC NHẬN DUYỆT XUẤT (TRANSACTION)");
-        btnDuyet.setBackground(new Color(37, 99, 235));
-        btnDuyet.setForeground(Color.WHITE);
-        btnDuyet.setFont(new Font("SansSerif", Font.BOLD, 13));
-        btnDuyet.setPreferredSize(new Dimension(300, 38));
+        btnTuChoi = UI.dangerButton("Từ chối");
+        btnDuyet = UI.primaryButton("Duyệt xuất kho");
         btnDuyet.setEnabled(false);
         btnTuChoi.setEnabled(false);
 
@@ -120,7 +123,7 @@ public class XuatKhoPanel extends BasePanel {
         pnlFoot.add(pnlBtns, BorderLayout.EAST);
         content.add(pnlFoot, BorderLayout.SOUTH);
 
-        add(content, BorderLayout.CENTER);
+        body.add(content, BorderLayout.CENTER);
 
         btnRefresh.addActionListener(e -> loadYeuCau());
         tblYeuCau.getSelectionModel().addListSelectionListener(e -> {
@@ -138,174 +141,65 @@ public class XuatKhoPanel extends BasePanel {
         btnDuyet.setEnabled(false);
         btnTuChoi.setEnabled(false);
 
-        // Sử dụng SELECT * kết hợp ResultSetMetaData để tương thích mọi tên cột trong PhieuXuatKho của nhóm
-        String sql = "SELECT px.*, nv.hoTen FROM PhieuXuatKho px "
-                   + "LEFT JOIN NhanVien nv ON px.maNVKho = nv.maNV "
-                   + "ORDER BY px.ngayXuat DESC";
-        try (Connection conn = ConnectDB.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            ResultSetMetaData meta = rs.getMetaData();
-            while (rs.next()) {
-                String maPX = rs.getString("maPhieuXuat");
-                String maPSC = hasColumn(meta, "maPhieuSuaChua") ? rs.getString("maPhieuSuaChua")
-                             : (hasColumn(meta, "maPhieuSC") ? rs.getString("maPhieuSC") : "");
-                String hoTen = rs.getString("hoTen") != null ? rs.getString("hoTen") : "KTV yêu cầu";
-                Timestamp ngay = hasColumn(meta, "ngayXuat") ? rs.getTimestamp("ngayXuat")
-                               : (hasColumn(meta, "ngayYeuCau") ? rs.getTimestamp("ngayYeuCau") : null);
-                String trangThai = hasColumn(meta, "trangThai") ? rs.getString("trangThai") : "Chờ duyệt";
-
-                modelYeuCau.addRow(new Object[]{
-                    maPX, maPSC, hoTen,
-                    ngay != null ? sdf.format(ngay) : "",
-                    trangThai
-                });
+        lblThongBao.setText("Chọn một phiếu để xem chi tiết.");
+        try {
+            for (var row : dao.findAll()) {
+                modelYeuCau.addRow(new Object[]{row.maPhieuXK(), row.maPhieuSC(), row.tenKTVYeuCau(),
+                        sdf.format(row.ngayYeuCau()), row.trangThai()});
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Lỗi tải yêu cầu xuất kho: " + e.getMessage());
         }
-    }
-
-    private boolean hasColumn(ResultSetMetaData meta, String colName) throws SQLException {
-        int cols = meta.getColumnCount();
-        for (int i = 1; i <= cols; i++) {
-            if (meta.getColumnName(i).equalsIgnoreCase(colName)) return true;
-        }
-        return false;
     }
 
     private void loadChiTiet(String maPX) {
         modelChiTiet.setRowCount(0);
-        boolean vuotTon = false;
-
-        // Lấy chi tiết xuất kho kết hợp với bảng PhuTung (dùng đúng cột donGiaBan)
-        String sql = "SELECT ct.*, pt.tenPhuTung, pt.donViTinh, pt.soLuongTon, pt.donGiaBan "
-                   + "FROM ChiTietXuatKho ct "
-                   + "JOIN PhuTung pt ON ct.maPhuTung = pt.maPhuTung "
-                   + "WHERE ct.maPhieuXuat = ?";
-        try (Connection conn = ConnectDB.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, maPX);
-            try (ResultSet rs = ps.executeQuery()) {
-                ResultSetMetaData meta = rs.getMetaData();
-                while (rs.next()) {
-                    int sl = hasColumn(meta, "soLuongXuat") ? rs.getInt("soLuongXuat")
-                           : (hasColumn(meta, "soLuong") ? rs.getInt("soLuong") : 1);
-                    int ton = rs.getInt("soLuongTon");
-                    int tonSau = ton - sl;
-                    String kq = (sl > ton) ? "KHÔNG ĐỦ TỒN (Thiếu " + (sl - ton) + ")" : "Đủ tồn kho";
-                    if (sl > ton) vuotTon = true;
-
-                    modelChiTiet.addRow(new Object[]{
-                        rs.getString("maPhuTung"),
-                        rs.getString("tenPhuTung"),
-                        rs.getString("donViTinh"),
-                        sl,
-                        ton,
-                        tonSau,
-                        df.format(rs.getDouble("donGiaBan")),
-                        kq
-                    });
-                }
+        btnDuyet.setEnabled(false);
+        btnTuChoi.setEnabled(false);
+        int selected = tblYeuCau.getSelectedRow();
+        boolean pending = TrangThaiXuatKho.CHO_XAC_NHAN.label().equals(modelYeuCau.getValueAt(selected, 4));
+        boolean duTon = true;
+        try {
+            for (var item : dao.findDetailsByRequest(maPX)) {
+                int conLai = item.soLuongTon() - item.soLuongXuat();
+                if (conLai < 0) duTon = false;
+                modelChiTiet.addRow(new Object[]{item.maPhuTung(), item.tenPhuTung(), item.donViTinh(),
+                        item.soLuongXuat(), item.soLuongTon(), pending ? conLai : "—", df.format(item.donGiaXuat()),
+                        pending ? (conLai < 0 ? "Thiếu " + (-conLai) : "Đủ tồn kho") : "Đã xử lý"});
             }
+            btnTuChoi.setEnabled(pending);
+            btnDuyet.setEnabled(pending && duTon && modelChiTiet.getRowCount() > 0);
+            lblThongBao.setText(pending ? "Kiểm tra chi tiết trước khi duyệt." : "Phiếu đã được xử lý.");
         } catch (SQLException e) {
-            e.printStackTrace();
-        }
-
-        int selectedRow = tblYeuCau.getSelectedRow();
-        String trangThai = selectedRow != -1 ? String.valueOf(modelYeuCau.getValueAt(selectedRow, 4)) : "";
-        boolean daXuat = trangThai.equalsIgnoreCase("Đã xuất") || trangThai.equalsIgnoreCase("DA_XUAT");
-
-        if (daXuat) {
-            btnDuyet.setEnabled(false);
-            btnTuChoi.setEnabled(false);
-            lblThongBao.setText("Phiếu này đã được xuất kho.");
-            lblThongBao.setForeground(new Color(37, 99, 235));
-        } else if (vuotTon) {
-            btnDuyet.setEnabled(false);
-            btnTuChoi.setEnabled(true);
-            lblThongBao.setText("CẢNH BÁO: Phụ tùng vượt quá tồn kho! Đã khóa nút xác nhận.");
-            lblThongBao.setForeground(new Color(220, 38, 38));
-        } else if (modelChiTiet.getRowCount() > 0) {
-            btnDuyet.setEnabled(true);
-            btnTuChoi.setEnabled(true);
-            lblThongBao.setText("Đủ tồn kho, có thể xác nhận duyệt xuất.");
-            lblThongBao.setForeground(new Color(22, 163, 74));
-        } else {
-            btnDuyet.setEnabled(false);
-            btnTuChoi.setEnabled(false);
-            lblThongBao.setText("Phiếu này chưa có chi tiết phụ tùng.");
-            lblThongBao.setForeground(Color.DARK_GRAY);
+            lblThongBao.setText("Không tải được chi tiết phiếu.");
+            JOptionPane.showMessageDialog(this, "Lỗi tải chi tiết: " + e.getMessage());
         }
     }
 
     private void duyetXuat() {
         int r = tblYeuCau.getSelectedRow();
-        if (r == -1) return;
-        String maPX = modelYeuCau.getValueAt(r, 0).toString();
-
-        int confirm = JOptionPane.showConfirmDialog(this, "Xác nhận duyệt xuất kho và trừ tồn kho?", "Xác nhận", JOptionPane.YES_NO_OPTION);
-        if (confirm != JOptionPane.YES_OPTION) return;
-
-        Connection conn = null;
+        if (r < 0 || JOptionPane.showConfirmDialog(this, "Duyệt phiếu và trừ tồn kho?", "Duyệt xuất kho",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
         try {
-            conn = ConnectDB.getConnection();
-            conn.setAutoCommit(false);
-
-            String maNV = "NV26004"; // Phạm Thu Dung - Nhân viên kho
-
-            String sqlTru = "UPDATE PhuTung SET soLuongTon = soLuongTon - ? WHERE maPhuTung = ? AND soLuongTon >= ?";
-            try (PreparedStatement psTru = conn.prepareStatement(sqlTru)) {
-                for (int i = 0; i < modelChiTiet.getRowCount(); i++) {
-                    String pt = modelChiTiet.getValueAt(i, 0).toString();
-                    int sl = Integer.parseInt(modelChiTiet.getValueAt(i, 3).toString());
-
-                    psTru.setInt(1, sl);
-                    psTru.setString(2, pt);
-                    psTru.setInt(3, sl);
-                    if (psTru.executeUpdate() == 0) {
-                        throw new SQLException("Phụ tùng " + pt + " không đủ tồn kho!");
-                    }
-                }
-            }
-
-            // Cập nhật trạng thái phiếu xuất kho
-            String sqlUpdPX = "UPDATE PhieuXuatKho SET trangThai = N'Đã xuất', maNVKho = ?, ngayXuat = GETDATE() WHERE maPhieuXuat = ?";
-            try (PreparedStatement ps = conn.prepareStatement(sqlUpdPX)) {
-                ps.setString(1, maNV);
-                ps.setString(2, maPX);
-                ps.executeUpdate();
-            }
-
-            conn.commit();
-            JOptionPane.showMessageDialog(this, "Đã duyệt xuất kho thành công!");
-            loadYeuCau();
-
-        } catch (Exception ex) {
-            if (conn != null) {
-                try { conn.rollback(); } catch (SQLException e1) { e1.printStackTrace(); }
-            }
-            JOptionPane.showMessageDialog(this, "Lỗi xuất kho (Đã Rollback): " + ex.getMessage());
-            ex.printStackTrace();
-        } finally {
-            if (conn != null) {
-                try { conn.setAutoCommit(true); conn.close(); } catch (SQLException ignored) {}
-            }
+            dao.approveExport(modelYeuCau.getValueAt(r, 0).toString(), Session.maNV());
+            JOptionPane.showMessageDialog(this, "Đã duyệt xuất kho.");
+        } catch (SQLException | IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
+        loadYeuCau();
     }
 
     private void tuChoi() {
         int r = tblYeuCau.getSelectedRow();
-        if (r == -1) return;
-        String maPX = modelYeuCau.getValueAt(r, 0).toString();
-        try (Connection conn = ConnectDB.getConnection();
-             PreparedStatement ps = conn.prepareStatement("UPDATE PhieuXuatKho SET trangThai = N'Hủy' WHERE maPhieuXuat = ?")) {
-            ps.setString(1, maPX);
-            ps.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Đã hủy phiếu xuất kho.");
-            loadYeuCau();
-        } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Lỗi: " + ex.getMessage());
+        if (r < 0) return;
+        String reason = JOptionPane.showInputDialog(this, "Lý do từ chối");
+        if (reason == null) return;
+        try {
+            boolean updated = dao.rejectRequest(modelYeuCau.getValueAt(r, 0).toString(), Session.maNV(), reason.trim());
+            JOptionPane.showMessageDialog(this, updated ? "Đã từ chối phiếu." : "Phiếu đã được xử lý.");
+        } catch (SQLException | IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
+        loadYeuCau();
     }
 }
