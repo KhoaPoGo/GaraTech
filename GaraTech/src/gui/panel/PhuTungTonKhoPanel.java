@@ -4,6 +4,8 @@ import connectDB.ConnectDB;
 import enums.Role;
 import gui.component.BasePanel;
 import gui.component.UI;
+import gui.dialog.FormDialog;
+import util.IdGenerator;
 import util.Session;
 
 import javax.swing.*;
@@ -304,75 +306,72 @@ public class PhuTungTonKhoPanel extends BasePanel {
 
     private void showDialog(Integer row) {
         boolean isNew = (row == null);
-        JTextField txtMa = new JTextField(isNew ? "" : modelPhuTung.getValueAt(row, 0).toString());
-        txtMa.setEditable(isNew);
-        JTextField txtTen = new JTextField(isNew ? "" : modelPhuTung.getValueAt(row, 1).toString());
+        String existingId = isNew ? null : modelPhuTung.getValueAt(row, 0).toString();
+        JTextField txtTen = new JTextField(isNew ? "" : modelPhuTung.getValueAt(row, 1).toString(), 26);
         JTextField txtLoai = new JTextField(isNew ? "Động cơ" : String.valueOf(modelPhuTung.getValueAt(row, 2)));
         JTextField txtDVT = new JTextField(isNew ? "Cái" : modelPhuTung.getValueAt(row, 3).toString());
         JTextField txtCanhBao = new JTextField(isNew ? "5" : modelPhuTung.getValueAt(row, 5).toString());
         JTextField txtGiaNhap = new JTextField(isNew ? "0" : modelPhuTung.getValueAt(row, 6).toString().replaceAll("[^0-9]", ""));
         JTextField txtGiaBan = new JTextField(isNew ? "0" : modelPhuTung.getValueAt(row, 7).toString().replaceAll("[^0-9]", ""));
-        JTextField txtViTri = new JTextField(isNew ? "Kệ A1" : String.valueOf(modelPhuTung.getValueAt(row, 8)));
+        JTextField txtViTri = new JTextField(isNew ? "Kệ A1" : java.util.Objects.toString(modelPhuTung.getValueAt(row, 8), ""));
 
-        Object[] msg = {
-            "Mã PT (VD: PT0005):", txtMa,
-            "Tên phụ tùng:", txtTen,
-            "Loại phụ tùng:", txtLoai,
-            "Đơn vị tính:", txtDVT,
-            "Mức cảnh báo tồn:", txtCanhBao,
-            "Đơn giá nhập:", txtGiaNhap,
-            "Đơn giá bán:", txtGiaBan,
-            "Vị trí lưu kho:", txtViTri
-        };
+        FormDialog.Form form = new FormDialog.Form()
+                .add("Tên phụ tùng *", txtTen)
+                .add("Loại phụ tùng *", txtLoai)
+                .add("Đơn vị tính *", txtDVT)
+                .add("Mức cảnh báo tồn *", txtCanhBao)
+                .add("Đơn giá nhập (₫) *", txtGiaNhap)
+                .add("Đơn giá bán (₫) *", txtGiaBan)
+                .add("Vị trí lưu kho", txtViTri);
+        if (isNew) form.note("Mã phụ tùng được cấp tự động khi bấm <b>Lưu</b>.");
 
-        if (JOptionPane.showConfirmDialog(this, msg, isNew ? "Thêm phụ tùng" : "Cập nhật phụ tùng", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+        String title = isNew ? "Thêm phụ tùng" : "Cập nhật phụ tùng " + existingId;
+        boolean saved = FormDialog.show(this, title, form, () -> {
             try {
-                String ma = txtMa.getText().trim();
                 String ten = txtTen.getText().trim();
                 String loai = txtLoai.getText().trim();
                 String dvt = txtDVT.getText().trim();
-                int cb = Integer.parseInt(txtCanhBao.getText().trim().replaceAll("[^0-9]", ""));
-                double gNhap = Double.parseDouble(txtGiaNhap.getText().trim().replaceAll("[^0-9]", ""));
-                double gBan = Double.parseDouble(txtGiaBan.getText().trim().replaceAll("[^0-9]", ""));
+                int cb = Integer.parseInt(txtCanhBao.getText().trim());
                 String viTri = txtViTri.getText().trim();
-
-                if (ma.isEmpty() || ten.isEmpty()) {
-                    JOptionPane.showMessageDialog(this, "Mã và tên phụ tùng không được để trống!");
-                    return;
+                if (ten.isEmpty()) return "Vui lòng nhập tên phụ tùng.";
+                if (loai.isEmpty()) return "Vui lòng nhập loại phụ tùng.";
+                if (dvt.isEmpty()) return "Vui lòng nhập đơn vị tính.";
+                if (cb < 0) return "Mức cảnh báo tồn phải là số nguyên không âm.";
+                String giaNhap = txtGiaNhap.getText().trim();
+                String giaBan = txtGiaBan.getText().trim();
+                String moneyPattern = "(?:[0-9]+|[0-9]{1,3}(?:[.][0-9]{3})+|[0-9]{1,3}(?:,[0-9]{3})+)";
+                if (!giaNhap.matches(moneyPattern) || !giaBan.matches(moneyPattern)) {
+                    return "Đơn giá phải là số nguyên không âm, ví dụ 90000 hoặc 90.000.";
                 }
-
+                java.math.BigDecimal gNhap = new java.math.BigDecimal(giaNhap.replace(".", "").replace(",", ""));
+                java.math.BigDecimal gBan = new java.math.BigDecimal(giaBan.replace(".", "").replace(",", ""));
                 String sql = isNew
-                    ? "INSERT INTO PhuTung(maPhuTung, tenPhuTung, loaiPhuTung, donViTinh, donGiaNhap, donGiaBan, soLuongTon, tonKhoToiThieu, viTriLuuKho, thoiGianBaoHanh) VALUES(?,?,?,?,?,?,0,?,?,6)"
+                    ? "INSERT INTO PhuTung(tenPhuTung, loaiPhuTung, donViTinh, donGiaNhap, donGiaBan, tonKhoToiThieu, viTriLuuKho, maPhuTung, soLuongTon, thoiGianBaoHanh) VALUES(?,?,?,?,?,?,?,?,0,6)"
                     : "UPDATE PhuTung SET tenPhuTung=?, loaiPhuTung=?, donViTinh=?, donGiaNhap=?, donGiaBan=?, tonKhoToiThieu=?, viTriLuuKho=? WHERE maPhuTung=? AND trangThaiKinhDoanh=0";
 
-                try (Connection conn = ConnectDB.getConnection();
-                     PreparedStatement ps = conn.prepareStatement(sql)) {
-                    if (isNew) {
-                        ps.setString(1, ma);
-                        ps.setString(2, ten);
-                        ps.setString(3, loai);
-                        ps.setString(4, dvt);
-                        ps.setDouble(5, gNhap);
-                        ps.setDouble(6, gBan);
-                        ps.setInt(7, cb);
-                        ps.setString(8, viTri);
-                    } else {
+                String savedId = ConnectDB.inTransaction(conn -> {
+                    String ma = isNew ? IdGenerator.next(conn, IdGenerator.Kind.PHU_TUNG) : existingId;
+                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
                         ps.setString(1, ten);
                         ps.setString(2, loai);
                         ps.setString(3, dvt);
-                        ps.setDouble(4, gNhap);
-                        ps.setDouble(5, gBan);
+                        ps.setBigDecimal(4, gNhap);
+                        ps.setBigDecimal(5, gBan);
                         ps.setInt(6, cb);
                         ps.setString(7, viTri);
                         ps.setString(8, ma);
+                        if (ps.executeUpdate() != 1) throw new SQLException("Phụ tùng đã thay đổi trạng thái.");
                     }
-                    if (ps.executeUpdate() != 1) throw new SQLException("Phụ tùng đã thay đổi trạng thái.");
-                    loadData();
-                    JOptionPane.showMessageDialog(this, "Lưu phụ tùng thành công!");
-                }
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, "Lỗi lưu dữ liệu: " + ex.getMessage());
+                    return ma;
+                });
+                JOptionPane.showMessageDialog(this, "Đã lưu phụ tùng " + savedId + ".");
+                return null;
+            } catch (NumberFormatException ex) {
+                return "Mức cảnh báo tồn phải là số nguyên từ 0 đến 2147483647.";
+            } catch (SQLException ex) {
+                return "Lỗi lưu dữ liệu: " + ex.getMessage();
             }
-        }
+        });
+        if (saved) loadData();
     }
 }
