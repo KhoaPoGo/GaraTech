@@ -20,6 +20,9 @@ public class PhuTungTonKhoPanel extends BasePanel {
 
     private JTextField txtSearch;
     private JButton btnThem, btnSua, btnLamMoi;
+    private final JCheckBox chkDaNgung = new JCheckBox("Xem hàng đã ngừng kinh doanh");
+    private final JButton btnTrangThai = UI.secondaryButton("Ngừng kinh doanh");
+    private final JButton btnXoa = UI.secondaryButton("Xóa vĩnh viễn");
     private JTable tblPhuTung;
     private DefaultTableModel modelPhuTung;
     private JTable tblLichSu;
@@ -67,13 +70,31 @@ public class PhuTungTonKhoPanel extends BasePanel {
         pnlActions.add(btnThem);
         pnlActions.add(btnSua);
 
+        pnlActions.add(btnTrangThai);
+        pnlActions.add(btnXoa);
+        btnXoa.setVisible(false);
+        chkDaNgung.setOpaque(false);
+        pnlSearch.add(chkDaNgung);
+        chkDaNgung.addActionListener(e -> {
+            boolean daNgung = chkDaNgung.isSelected();
+            btnThem.setVisible(!daNgung);
+            btnSua.setVisible(!daNgung);
+            btnXoa.setVisible(daNgung);
+            btnTrangThai.setText(daNgung ? "Kinh doanh lại" : "Ngừng kinh doanh");
+            txtSearch.setText("");
+            loadData();
+        });
+        btnTrangThai.addActionListener(e -> doiTrangThai(false));
+        btnXoa.addActionListener(e -> doiTrangThai(true));
         if (Session.is(Role.KY_THUAT_VIEN)) {
+            chkDaNgung.setVisible(false);
+            btnTrangThai.setVisible(false);
             btnThem.setVisible(false);
             btnSua.setVisible(false);
         }
 
-        pnlTop.add(pnlSearch, BorderLayout.WEST);
-        pnlTop.add(pnlActions, BorderLayout.EAST);
+        pnlTop.add(pnlSearch, BorderLayout.NORTH);
+        pnlTop.add(pnlActions, BorderLayout.SOUTH);
         content.add(pnlTop, BorderLayout.NORTH);
 
         // Center Split Pane
@@ -97,7 +118,10 @@ public class PhuTungTonKhoPanel extends BasePanel {
                 lbl.setFont(lbl.getFont().deriveFont(Font.BOLD));
                 String val = value != null ? value.toString() : "";
                 if (!isSelected) {
-                    if ("Hết hàng".equals(val)) {
+                    if ("Ngừng kinh doanh".equals(val)) {
+                        lbl.setForeground(Color.DARK_GRAY);
+                        lbl.setBackground(new Color(235, 235, 235));
+                    } else if ("Hết hàng".equals(val)) {
                         lbl.setForeground(new Color(220, 38, 38));
                         lbl.setBackground(new Color(254, 226, 226));
                     } else if ("Sắp hết".equals(val)) {
@@ -145,7 +169,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
         });
         tblPhuTung.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && tblPhuTung.getSelectedRow() != -1) {
-                String maPT = modelPhuTung.getValueAt(tblPhuTung.getSelectedRow(), 0).toString();
+                String maPT = modelPhuTung.getValueAt(tblPhuTung.convertRowIndexToModel(tblPhuTung.getSelectedRow()), 0).toString();
                 loadHistory(maPT);
             }
         });
@@ -156,8 +180,43 @@ public class PhuTungTonKhoPanel extends BasePanel {
                 JOptionPane.showMessageDialog(this, "Vui lòng chọn 1 phụ tùng để sửa!");
                 return;
             }
-            showDialog(r);
+            showDialog(tblPhuTung.convertRowIndexToModel(r));
         });
+    }
+
+    private void doiTrangThai(boolean xoa) {
+        int selected = tblPhuTung.getSelectedRow();
+        if (selected < 0) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một phụ tùng.");
+            return;
+        }
+        int row = tblPhuTung.convertRowIndexToModel(selected);
+        String ma = modelPhuTung.getValueAt(row, 0).toString();
+        boolean daNgung = chkDaNgung.isSelected();
+        String action = xoa ? "Xóa vĩnh viễn" : btnTrangThai.getText();
+        String question = action + " phụ tùng " + ma + " – " + modelPhuTung.getValueAt(row, 1) + "?";
+        if (xoa) question += "\nPhụ tùng sẽ bị gỡ khỏi danh sách và không thể khôi phục.";
+        Object[] options = {"Xác nhận", "Hủy"};
+        if (JOptionPane.showOptionDialog(this, question, action, JOptionPane.YES_NO_OPTION,
+                xoa ? JOptionPane.WARNING_MESSAGE : JOptionPane.QUESTION_MESSAGE,
+                null, options, options[1]) != 0) return;
+
+        String sql = xoa ? "EXEC dbo.XoaPhuTungDaNgung ?"
+                : "UPDATE dbo.PhuTung SET trangThaiKinhDoanh=? WHERE maPhuTung=? AND trangThaiKinhDoanh=?";
+        try (Connection conn = ConnectDB.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (xoa) {
+                ps.setString(1, ma);
+                ps.execute();
+            } else {
+                ps.setInt(1, daNgung ? 0 : 1);
+                ps.setString(2, ma);
+                ps.setInt(3, daNgung ? 1 : 0);
+                if (ps.executeUpdate() != 1) throw new SQLException("Phụ tùng đã thay đổi trạng thái.");
+            }
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), action, JOptionPane.ERROR_MESSAGE);
+        }
+        loadData();
     }
 
     private void loadData() {
@@ -166,13 +225,14 @@ public class PhuTungTonKhoPanel extends BasePanel {
         String kw = "%" + txtSearch.getText().trim() + "%";
         lblSubHistory.setText("Chọn phụ tùng để xem lịch sử nhập / xuất kho.");
         String sql = "SELECT maPhuTung, tenPhuTung, loaiPhuTung, donViTinh, soLuongTon, tonKhoToiThieu, donGiaNhap, donGiaBan, viTriLuuKho "
-                   + "FROM PhuTung WHERE maPhuTung LIKE ? OR tenPhuTung LIKE ? OR loaiPhuTung LIKE ?";
+                   + "FROM PhuTung WHERE (maPhuTung LIKE ? OR tenPhuTung LIKE ? OR loaiPhuTung LIKE ?) AND trangThaiKinhDoanh=? ORDER BY maPhuTung";
 
         try (Connection conn = ConnectDB.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, kw);
             ps.setString(2, kw);
             ps.setString(3, kw);
+            ps.setInt(4, chkDaNgung.isSelected() ? 1 : 0);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     int ton = rs.getInt("soLuongTon");
@@ -189,7 +249,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
                         dfMoney.format(rs.getDouble("donGiaNhap")),
                         dfMoney.format(rs.getDouble("donGiaBan")),
                         rs.getString("viTriLuuKho"),
-                        tt
+                        chkDaNgung.isSelected() ? "Ngừng kinh doanh" : tt
                     });
                 }
             }
@@ -283,7 +343,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
 
                 String sql = isNew
                     ? "INSERT INTO PhuTung(maPhuTung, tenPhuTung, loaiPhuTung, donViTinh, donGiaNhap, donGiaBan, soLuongTon, tonKhoToiThieu, viTriLuuKho, thoiGianBaoHanh) VALUES(?,?,?,?,?,?,0,?,?,6)"
-                    : "UPDATE PhuTung SET tenPhuTung=?, loaiPhuTung=?, donViTinh=?, donGiaNhap=?, donGiaBan=?, tonKhoToiThieu=?, viTriLuuKho=? WHERE maPhuTung=?";
+                    : "UPDATE PhuTung SET tenPhuTung=?, loaiPhuTung=?, donViTinh=?, donGiaNhap=?, donGiaBan=?, tonKhoToiThieu=?, viTriLuuKho=? WHERE maPhuTung=? AND trangThaiKinhDoanh=0";
 
                 try (Connection conn = ConnectDB.getConnection();
                      PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -306,7 +366,7 @@ public class PhuTungTonKhoPanel extends BasePanel {
                         ps.setString(7, viTri);
                         ps.setString(8, ma);
                     }
-                    ps.executeUpdate();
+                    if (ps.executeUpdate() != 1) throw new SQLException("Phụ tùng đã thay đổi trạng thái.");
                     loadData();
                     JOptionPane.showMessageDialog(this, "Lưu phụ tùng thành công!");
                 }

@@ -48,7 +48,7 @@ public class PhuTungDao {
         String sql = "SELECT maPhuTung, tenPhuTung, donViTinh, soLuongTon, "
                    + "ISNULL(dinhMucToiThieu, 5) AS dinhMucToiThieu, giaNhap, giaBan "
                    + "FROM PhuTung "
-                   + "WHERE (? = '' OR maPhuTung LIKE ? OR tenPhuTung LIKE ?) "
+                   + "WHERE trangThaiKinhDoanh=0 AND (? = '' OR maPhuTung LIKE ? OR tenPhuTung LIKE ?) "
                    + "ORDER BY maPhuTung";
         try (Connection conn = ConnectDB.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -155,7 +155,7 @@ public class PhuTungDao {
 
     public List<PhuTung> findAll() throws SQLException {
         List<PhuTung> list = new ArrayList<>();
-        String sql = "SELECT " + COLS + " FROM PhuTung ORDER BY tenPhuTung";
+        String sql = "SELECT " + COLS + " FROM PhuTung WHERE trangThaiKinhDoanh=0 ORDER BY tenPhuTung";
         try (Connection c = ConnectDB.getConnection();
              PreparedStatement ps = c.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -168,7 +168,7 @@ public class PhuTungDao {
 
     public List<PhuTung> findAvailable() throws SQLException {
         List<PhuTung> list = new ArrayList<>();
-        String sql = "SELECT " + COLS + " FROM PhuTung WHERE soLuongTon > 0 ORDER BY tenPhuTung";
+        String sql = "SELECT " + COLS + " FROM PhuTung WHERE trangThaiKinhDoanh=0 AND soLuongTon > 0 ORDER BY tenPhuTung";
         try (Connection c = ConnectDB.getConnection();
              PreparedStatement ps = c.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -180,7 +180,7 @@ public class PhuTungDao {
     }
 
     public PhuTung findById(String maPhuTung) throws SQLException {
-        String sql = "SELECT " + COLS + " FROM PhuTung WHERE maPhuTung = ?";
+        String sql = "SELECT " + COLS + " FROM PhuTung WHERE trangThaiKinhDoanh=0 AND maPhuTung = ?";
         try (Connection c = ConnectDB.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, maPhuTung);
@@ -195,7 +195,7 @@ public class PhuTungDao {
 
     public List<PhuTung> search(String keyword) throws SQLException {
         List<PhuTung> list = new ArrayList<>();
-        String sql = "SELECT " + COLS + " FROM PhuTung WHERE maPhuTung LIKE ? OR LOWER(tenPhuTung) LIKE ? OR LOWER(loaiPhuTung) LIKE ? ORDER BY tenPhuTung";
+        String sql = "SELECT " + COLS + " FROM PhuTung WHERE trangThaiKinhDoanh=0 AND (maPhuTung LIKE ? OR LOWER(tenPhuTung) LIKE ? OR LOWER(loaiPhuTung) LIKE ?) ORDER BY tenPhuTung";
         String kw = "%" + (keyword == null ? "" : keyword.trim().toLowerCase()) + "%";
         try (Connection c = ConnectDB.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {

@@ -190,14 +190,14 @@ public class BaoCaoDao {
     public CanhBaoKho canhBaoTonKho(int top) throws SQLException {
         int cham = 0, het = 0;
         String dem = "SELECT SUM(CASE WHEN soLuongTon = 0 THEN 1 ELSE 0 END) AS het,"
-                + " SUM(CASE WHEN soLuongTon > 0 THEN 1 ELSE 0 END) AS cham FROM PhuTung WHERE soLuongTon <= tonKhoToiThieu";
+                + " SUM(CASE WHEN soLuongTon > 0 THEN 1 ELSE 0 END) AS cham FROM PhuTung WHERE trangThaiKinhDoanh=0 AND soLuongTon <= tonKhoToiThieu";
         List<TonKhoThap> ds = new ArrayList<>();
         try (Connection c = ConnectDB.getConnection()) {
             try (PreparedStatement ps = c.prepareStatement(dem); ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) { het = rs.getInt("het"); cham = rs.getInt("cham"); }
             }
             String sql = "SELECT TOP " + top + " tenPhuTung, soLuongTon, tonKhoToiThieu FROM PhuTung"
-                    + " WHERE soLuongTon <= tonKhoToiThieu ORDER BY soLuongTon - tonKhoToiThieu, tenPhuTung";
+                    + " WHERE trangThaiKinhDoanh=0 AND soLuongTon <= tonKhoToiThieu ORDER BY soLuongTon - tonKhoToiThieu, tenPhuTung";
             try (PreparedStatement ps = c.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) ds.add(new TonKhoThap(rs.getString("tenPhuTung"), rs.getInt("soLuongTon"), rs.getInt("tonKhoToiThieu")));
             }
