@@ -82,11 +82,21 @@ public final class IdGenerator {
     public static String next(Connection c, Kind kind) throws SQLException {
         String prefix = kind.prefix(LocalDate.now());
         String sql = "SELECT MAX(" + kind.column + ") FROM " + kind.table + " WHERE " + kind.column + " LIKE ?";
+        String pattern = prefix + "%";
+        if (kind == Kind.PHU_TUNG) {
+            // Giữ khóa đến khi INSERT hoàn tất, kể cả khi danh mục đang trống.
+            sql = "SELECT MAX(maPhuTung) FROM PhuTung WITH (UPDLOCK, HOLDLOCK) WHERE maPhuTung LIKE ?";
+            pattern = prefix + "[0-9]".repeat(kind.width);
+        }
         try (PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, prefix + "%");
+            ps.setString(1, pattern);
             try (ResultSet rs = ps.executeQuery()) {
                 String max = rs.next() ? rs.getString(1) : null;
-                return nextFrom(prefix, max, kind.width);
+                String next = nextFrom(prefix, max, kind.width);
+                if (kind == Kind.PHU_TUNG && next.length() > prefix.length() + kind.width) {
+                    throw new SQLException("Đã hết dải mã phụ tùng PT0001 đến PT9999.");
+                }
+                return next;
             }
         }
     }

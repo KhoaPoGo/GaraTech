@@ -6,6 +6,7 @@
 		</attributes>
 	</classpathentry>
 	<classpathentry kind="src" path="GaraTech/src"/>
+	<classpathentry kind="src" path="GaraTech/resources"/>
 	<classpathentry kind="lib" path="GaraTech/lib/flatlaf-3.5.4.jar"/>
 	<classpathentry kind="lib" path="GaraTech/lib/flatlaf-fonts-inter-4.1.jar"/>
 	<classpathentry kind="lib" path="GaraTech/lib/mssql-jdbc-12.8.1.jre11.jar"/>
