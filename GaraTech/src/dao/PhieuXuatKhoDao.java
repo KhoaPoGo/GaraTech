@@ -277,7 +277,7 @@ public class PhieuXuatKhoDao {
             }
 
             String sqlGetPartPrice =
-                    "SELECT donGiaBan FROM PhuTung WHERE maPhuTung = ?";
+                    "SELECT donGiaBan FROM PhuTung WITH (HOLDLOCK) WHERE trangThaiKinhDoanh=0 AND maPhuTung = ?";
             String sqlInsertDetail = """
                     INSERT INTO ChiTietXuatKho
                         (maChiTietXK, maPhieuXK, maPhuTung, soLuongXuat, donGiaXuat, ghiChu)
@@ -393,7 +393,7 @@ public class PhieuXuatKhoDao {
             String sqlDecreaseStock = """
                     UPDATE PhuTung
                     SET soLuongTon = soLuongTon - ?
-                    WHERE maPhuTung = ? AND soLuongTon >= ?
+                    WHERE trangThaiKinhDoanh=0 AND maPhuTung = ? AND soLuongTon >= ?
                     """;
             try (PreparedStatement ps = c.prepareStatement(sqlDecreaseStock)) {
                 for (PartQuantity item : details) {

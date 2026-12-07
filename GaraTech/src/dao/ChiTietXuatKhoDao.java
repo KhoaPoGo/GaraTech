@@ -298,7 +298,7 @@ public final class ChiTietXuatKhoDao {
 
     private static BigDecimal findCurrentSellingPrice(Connection c, String maPhuTung)
             throws SQLException {
-        String sql = "SELECT donGiaBan FROM PhuTung WHERE maPhuTung = ?";
+        String sql = "SELECT donGiaBan FROM PhuTung WITH (HOLDLOCK) WHERE trangThaiKinhDoanh=0 AND maPhuTung = ?";
         try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, maPhuTung);
             try (ResultSet rs = ps.executeQuery()) {

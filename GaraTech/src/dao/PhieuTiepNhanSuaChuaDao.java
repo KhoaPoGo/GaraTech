@@ -495,7 +495,8 @@ public class PhieuTiepNhanSuaChuaDao {
 
         String sql = """
                 MERGE ChiTietLinhKien AS target
-                USING (SELECT ? AS maPhieu, ? AS maPhuTung) AS source
+                USING (SELECT ? AS maPhieu, maPhuTung FROM PhuTung WITH (HOLDLOCK)
+                       WHERE maPhuTung = ? AND trangThaiKinhDoanh = 0) AS source
                 ON (target.maPhieu = source.maPhieu AND target.maPhuTung = source.maPhuTung)
                 WHEN MATCHED THEN
                     UPDATE SET soLuong = target.soLuong + ?, donGiaXuat = ?, ghiChu = ?

@@ -44,7 +44,7 @@ public class PhieuNhapKhoDao {
                     VALUES (?, ?, ?, ?)
                     """);
                  PreparedStatement ton = c.prepareStatement("""
-                    UPDATE PhuTung SET soLuongTon = soLuongTon + ?, donGiaNhap = ? WHERE maPhuTung = ?
+                    UPDATE PhuTung SET soLuongTon = soLuongTon + ?, donGiaNhap = ? WHERE trangThaiKinhDoanh=0 AND maPhuTung = ?
                     """)) {
                 for (DongNhap item : chiTiet) {
                     dong.setString(1, ma);

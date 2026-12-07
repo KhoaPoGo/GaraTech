@@ -100,7 +100,7 @@ public class NhapKhoPanel extends BasePanel {
             try (ResultSet rs = st.executeQuery("SELECT maNCC, tenNCC FROM NhaCungCap ORDER BY tenNCC")) {
                 while (rs.next()) nhaCC.addItem(new NhaCC(rs.getString(1), rs.getString(2)));
             }
-            try (ResultSet rs = st.executeQuery("SELECT maPhuTung, tenPhuTung, soLuongTon, donGiaNhap FROM PhuTung ORDER BY tenPhuTung")) {
+            try (ResultSet rs = st.executeQuery("SELECT maPhuTung, tenPhuTung, soLuongTon, donGiaNhap FROM PhuTung WHERE trangThaiKinhDoanh=0 ORDER BY tenPhuTung")) {
                 while (rs.next()) vatTu.addItem(new VatTu(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getBigDecimal(4)));
             }
         } catch (SQLException e) {
