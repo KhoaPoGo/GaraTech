@@ -116,6 +116,7 @@ CREATE TABLE PhuTung (
     tonKhoToiThieu  INT           NOT NULL DEFAULT 0,
     viTriLuuKho     NVARCHAR(50)  NULL,
     thoiGianBaoHanh INT           NOT NULL DEFAULT 0,
+    trangThaiKinhDoanh TINYINT NOT NULL CONSTRAINT DF_PT_TrangThaiKD DEFAULT 0 CONSTRAINT CK_PT_TrangThaiKD CHECK (trangThaiKinhDoanh IN (0,1,2)),
     CONSTRAINT CK_PT_gia CHECK (donGiaNhap >= 0 AND donGiaBan >= 0),
     CONSTRAINT CK_PT_ton CHECK (soLuongTon >= 0),
     CONSTRAINT CK_PT_min CHECK (tonKhoToiThieu >= 0),
@@ -469,4 +470,24 @@ CREATE TABLE GiaoDichThanhToan (
 GO
 
 PRINT N'-> Đã hoàn tất tạo cấu trúc bảng GaraTechDB mới thành công!';
+GO
+
+CREATE OR ALTER PROCEDURE dbo.XoaPhuTungDaNgung @ma VARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    IF NOT EXISTS (SELECT 1 FROM dbo.PhuTung WITH (XLOCK, HOLDLOCK)
+                   WHERE maPhuTung = @ma AND trangThaiKinhDoanh = 1)
+        THROW 50170, N'Phụ tùng đã thay đổi trạng thái. Hãy tải lại danh sách.', 1;
+    IF EXISTS (SELECT 1 FROM dbo.ChiTietNhapKho WHERE maPhuTung = @ma)
+       OR EXISTS (SELECT 1 FROM dbo.ChiTietXuatKho WHERE maPhuTung = @ma)
+       OR EXISTS (SELECT 1 FROM dbo.ChiTietLinhKien WHERE maPhuTung = @ma)
+       OR EXISTS (SELECT 1 FROM dbo.ChiTietHoaDon WHERE maPhuTung = @ma)
+        UPDATE dbo.PhuTung SET trangThaiKinhDoanh = 2 WHERE maPhuTung = @ma;
+    ELSE
+        DELETE FROM dbo.PhuTung WHERE maPhuTung = @ma;
+    COMMIT;
+END;
 GO
