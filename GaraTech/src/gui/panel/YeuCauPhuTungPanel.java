@@ -696,6 +696,22 @@ public final class YeuCauPhuTungPanel extends BasePanel {
             selected = null;
         }
         reloadFromDatabase(true);
+        Object payload = gui.Navigator.consumePayload();
+        if (payload instanceof String id && !id.isBlank()) {
+            String key = id.trim();
+            for (int i = 0; i < ticket.getItemCount(); i++) {
+                if (key.equalsIgnoreCase(ticket.getItemAt(i).maPhieuSC)) {
+                    ticket.setSelectedIndex(i);
+                    return;
+                }
+            }
+            for (int i = 0; i < part.getItemCount(); i++) {
+                if (key.equalsIgnoreCase(part.getItemAt(i).maPhuTung)) {
+                    part.setSelectedIndex(i);
+                    return;
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------------

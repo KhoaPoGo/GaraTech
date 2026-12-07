@@ -260,8 +260,10 @@ public final class XeDao {
     }
 
     private static String formatTrangThaiPhieu(String rawStatus, String hdStatus) {
-        if (rawStatus == null) return "Chờ sửa chữa";
+        if (rawStatus == null) return "Đang kiểm tra";
         return switch (rawStatus.toUpperCase(Locale.ROOT)) {
+            case "DANG_KIEM_TRA" -> "Đang kiểm tra";
+            case "CHO_BAO_GIA" -> "Chờ xác nhận báo giá";
             case "CHO_SUA" -> "Chờ sửa chữa";
             case "DANG_SUA" -> "Đang sửa chữa";
             case "CHO_LINH_KIEN" -> "Chờ linh kiện";
@@ -271,6 +273,7 @@ public final class XeDao {
                 }
                 yield "Đã hoàn tất";
             }
+            case "DA_HUY" -> "Đã hủy";
             default -> rawStatus;
         };
     }

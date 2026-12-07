@@ -52,13 +52,21 @@ public final class YeuCauPhuTungDao {
     public List<RepairTicketRow> findAssignedRepairs(String maKTV) throws SQLException {
         requireText(maKTV, "Mã kỹ thuật viên");
 
+        boolean withSvcKtv = hasServiceKtvColumn();
+        String ownerFilter = withSvcKtv
+                ? "(p.maNVKyThuat = ? OR EXISTS (SELECT 1 FROM dbo.ChiTietDichVu d WHERE d.maPhieu = p.maPhieu AND d.maNVKyThuat = ?))"
+                : "p.maNVKyThuat = ?";
+
         String sql = """
                 SELECT p.maPhieu AS maPhieuSC,
                        CASE p.trangThai
+                           WHEN 'DANG_KIEM_TRA' THEN N'Đang kiểm tra'
+                           WHEN 'CHO_BAO_GIA' THEN N'Chờ xác nhận báo giá'
                            WHEN 'CHO_SUA' THEN N'Chờ sửa chữa'
                            WHEN 'DANG_SUA' THEN N'Đang sửa chữa'
                            WHEN 'CHO_LINH_KIEN' THEN N'Chờ linh kiện'
                            WHEN 'HOAN_TAT' THEN N'Hoàn tất'
+                           WHEN 'DA_HUY' THEN N'Đã hủy'
                            ELSE p.trangThai
                        END AS trangThaiHienThi,
                        p.bienSo,
@@ -66,7 +74,7 @@ public final class YeuCauPhuTungDao {
                               N' · ', x.mauXe) AS thongTinXe
                 FROM dbo.PhieuTiepNhanSuaChua p
                 INNER JOIN dbo.Xe x ON x.bienSo = p.bienSo
-                WHERE p.maNVKyThuat = ?
+                WHERE """ + ownerFilter + """
                   AND p.trangThai IN ('CHO_SUA', 'DANG_SUA', 'CHO_LINH_KIEN')
                 ORDER BY CASE p.trangThai
                              WHEN 'CHO_LINH_KIEN' THEN 0
@@ -83,6 +91,9 @@ public final class YeuCauPhuTungDao {
         try (Connection c = ConnectDB.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, maKTV.trim());
+            if (withSvcKtv) {
+                ps.setString(2, maKTV.trim());
+            }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     result.add(new RepairTicketRow(
@@ -95,6 +106,16 @@ public final class YeuCauPhuTungDao {
             }
         }
         return result;
+    }
+
+    private static boolean hasServiceKtvColumn() {
+        try (Connection c = ConnectDB.getConnection();
+             PreparedStatement ps = c.prepareStatement("SELECT COL_LENGTH('ChiTietDichVu', 'maNVKyThuat')");
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() && rs.getObject(1) != null;
+        } catch (SQLException ignored) {
+            return false;
+        }
     }
 
     /**

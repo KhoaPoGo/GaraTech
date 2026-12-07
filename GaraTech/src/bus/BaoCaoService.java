@@ -90,7 +90,7 @@ public final class BaoCaoService {
                 0L,
                 ngay.getOrDefault(hom, 0L), dao.conChoThu(LocalDate.of(2000, 1, 1), hom),
                 bay, tong7, truoc, tu, hom, dao.canhBaoTonKho(3),
-                phieuDao.findByTrangThai(6, TrangThaiPhieu.CHO_SUA, TrangThaiPhieu.DANG_SUA,
-                        TrangThaiPhieu.CHO_LINH_KIEN));
+                phieuDao.findByTrangThai(6, TrangThaiPhieu.DANG_KIEM_TRA, TrangThaiPhieu.CHO_BAO_GIA,
+                        TrangThaiPhieu.CHO_SUA, TrangThaiPhieu.DANG_SUA, TrangThaiPhieu.CHO_LINH_KIEN));
     }
 }

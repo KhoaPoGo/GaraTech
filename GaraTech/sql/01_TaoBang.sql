@@ -1,7 +1,7 @@
 -- =====================================================================
 -- GaraTech - SQL Server Schema: TÁI TẠO CƠ SỞ DỮ LIỆU GARATECH
 -- Áp dụng mô hình Phiếu Tiếp nhận - Sửa chữa duy nhất (PhieuTiepNhanSuaChua)
--- 4 Trạng thái chuẩn: CHO_SUA, DANG_SUA, CHO_LINH_KIEN, HOAN_TAT
+-- Luồng trạng thái: DANG_KIEM_TRA -> CHO_BAO_GIA -> CHO_SUA -> DANG_SUA <-> CHO_LINH_KIEN -> HOAN_TAT (hoặc DA_HUY)
 -- =====================================================================
 
 USE master;
@@ -40,6 +40,7 @@ CREATE TABLE NhanVien (
     email        VARCHAR(100)  NOT NULL UNIQUE,
     diaChi       NVARCHAR(200) NOT NULL,
     vaiTro       NVARCHAR(30)  NOT NULL,
+    chuyenNganh  NVARCHAR(100) NULL,
     heSoLuong    DECIMAL(3,2)  NOT NULL,
     luongCoBan   INT           NOT NULL,
     dangLam      BIT           NOT NULL DEFAULT 1,
@@ -145,10 +146,10 @@ CREATE TABLE PhieuTiepNhanSuaChua (
     thoiGianBatDau       DATETIME2      NULL,
     thoiGianHoanThanh    DATETIME2      NULL,
     ghiChuKyThuat        NVARCHAR(500)  NULL,
-    trangThai            VARCHAR(15)    NOT NULL CONSTRAINT DF_PTNSC_trangThai DEFAULT ('CHO_SUA'),
+    trangThai            VARCHAR(20)    NOT NULL CONSTRAINT DF_PTNSC_trangThai DEFAULT ('DANG_KIEM_TRA'),
 
     CONSTRAINT PK_PhieuTiepNhanSuaChua PRIMARY KEY (maPhieu),
-    CONSTRAINT CK_PTNSC_TrangThai CHECK (trangThai IN ('CHO_SUA', 'DANG_SUA', 'CHO_LINH_KIEN', 'HOAN_TAT')),
+    CONSTRAINT CK_PTNSC_TrangThai CHECK (trangThai IN ('DANG_KIEM_TRA', 'CHO_BAO_GIA', 'CHO_SUA', 'DANG_SUA', 'CHO_LINH_KIEN', 'HOAN_TAT', 'DA_THANH_TOAN', 'DA_HUY')),
     CONSTRAINT CK_PTNSC_YeuCau CHECK (LEN(LTRIM(RTRIM(yeuCauBanDau))) > 0),
     CONSTRAINT CK_PTNSC_SoKm CHECK (soKmTiepNhan >= 0),
     CONSTRAINT CK_PTNSC_NhienLieu CHECK (mucNhienLieu >= 0),
@@ -166,21 +167,30 @@ CREATE NONCLUSTERED INDEX IX_PTNSC_TiepNhan ON PhieuTiepNhanSuaChua(maNVTiepNhan
 CREATE NONCLUSTERED INDEX IX_PTNSC_TrangThai ON PhieuTiepNhanSuaChua(trangThai);
 GO
 
--- 5. CHI TIẾT DỊCH VỤ CỦA PHIẾU
+-- 5. CHI TIẾT DỊCH VỤ CỦA PHIẾU (Hỗ trợ phân công KTV riêng & tiến độ theo từng dịch vụ)
 CREATE TABLE ChiTietDichVu (
     maPhieu              VARCHAR(20)    NOT NULL,
     maDichVu             VARCHAR(10)    NOT NULL,
+    maNVKyThuat          VARCHAR(10)    NULL,
     soLuong              INT            NOT NULL CONSTRAINT DF_ChiTietDichVu_soLuong DEFAULT (1),
     donGiaThucHien       DECIMAL(18,0)  NOT NULL,
+    trangThai            VARCHAR(20)    NOT NULL CONSTRAINT DF_ChiTietDichVu_trangThai DEFAULT ('CHO_SUA'),
+    thoiGianBatDau       DATETIME2      NULL,
+    thoiGianHoanThanh    DATETIME2      NULL,
     ghiChu               NVARCHAR(300)  NULL,
     thanhTien            AS (CAST(soLuong * donGiaThucHien AS DECIMAL(18,0))) PERSISTED,
 
     CONSTRAINT PK_ChiTietDichVu PRIMARY KEY (maPhieu, maDichVu),
     CONSTRAINT CK_ChiTietDichVu_SoLuong CHECK (soLuong > 0),
     CONSTRAINT CK_ChiTietDichVu_DonGia CHECK (donGiaThucHien >= 0),
+    CONSTRAINT CK_ChiTietDichVu_TrangThai CHECK (trangThai IN ('CHO_SUA', 'DANG_SUA', 'CHO_LINH_KIEN', 'HOAN_TAT')),
     CONSTRAINT FK_ChiTietDichVu_PTNSC FOREIGN KEY (maPhieu) REFERENCES PhieuTiepNhanSuaChua(maPhieu) ON DELETE CASCADE,
-    CONSTRAINT FK_ChiTietDichVu_DichVu FOREIGN KEY (maDichVu) REFERENCES DichVu(maDichVu)
+    CONSTRAINT FK_ChiTietDichVu_DichVu FOREIGN KEY (maDichVu) REFERENCES DichVu(maDichVu),
+    CONSTRAINT FK_ChiTietDichVu_NVKyThuat FOREIGN KEY (maNVKyThuat) REFERENCES NhanVien(maNV)
 );
+GO
+
+CREATE NONCLUSTERED INDEX IX_CTDV_KTV ON ChiTietDichVu(maNVKyThuat, trangThai);
 GO
 
 -- 6. CHI TIẾT LINH KIỆN / PHỤ TÙNG CỦA PHIẾU
@@ -220,7 +230,7 @@ LEFT JOIN (
 ) lk ON lk.maPhieu = p.maPhieu;
 GO
 
--- 8. TRIGGER KIỂM SOÁT LUỒNG TRẠNG THÁI VÀ KHÓA PHIẾU BẤT BIẾN KHI HOÀN TẤT
+-- 8. TRIGGER KIỂM SOÁT LUỒNG TRẠNG THÁI VÀ KHÓA PHIẾU BẤT BIẾN KHI HOÀN TẤT / ĐÃ HỦY
 CREATE TRIGGER trg_PTNSC_KiemTra ON PhieuTiepNhanSuaChua
 AFTER UPDATE
 AS
@@ -228,27 +238,33 @@ BEGIN
     SET NOCOUNT ON;
 
     -- Kiểm tra luồng trạng thái chuyển đổi hợp lệ:
-    -- CHO_SUA -> DANG_SUA <-> CHO_LINH_KIEN -> HOAN_TAT
+    -- DANG_KIEM_TRA -> CHO_BAO_GIA / CHO_SUA / DA_HUY
+    -- CHO_BAO_GIA   -> CHO_SUA / DANG_KIEM_TRA / DA_HUY
+    -- CHO_SUA       -> DANG_SUA / CHO_LINH_KIEN / DA_HUY
+    -- DANG_SUA      <-> CHO_LINH_KIEN -> HOAN_TAT
     IF EXISTS (
         SELECT 1 FROM inserted i 
         JOIN deleted d ON d.maPhieu = i.maPhieu
         WHERE i.trangThai <> d.trangThai
           AND NOT (
-              (d.trangThai = 'CHO_SUA'       AND i.trangThai IN ('DANG_SUA', 'CHO_LINH_KIEN'))
+              (d.trangThai = 'DANG_KIEM_TRA' AND i.trangThai IN ('CHO_BAO_GIA', 'CHO_SUA', 'DA_HUY'))
+           OR (d.trangThai = 'CHO_BAO_GIA'   AND i.trangThai IN ('CHO_SUA', 'DANG_KIEM_TRA', 'DA_HUY'))
+           OR (d.trangThai = 'CHO_SUA'       AND i.trangThai IN ('DANG_SUA', 'CHO_LINH_KIEN', 'DA_HUY'))
            OR (d.trangThai = 'DANG_SUA'      AND i.trangThai IN ('CHO_LINH_KIEN', 'HOAN_TAT'))
            OR (d.trangThai = 'CHO_LINH_KIEN' AND i.trangThai = 'DANG_SUA')
+           OR (d.trangThai = 'HOAN_TAT'      AND i.trangThai = 'DA_THANH_TOAN')
           )
     )
     BEGIN
         ROLLBACK TRANSACTION;
-        THROW 50103, N'Chuyển trạng thái phiếu không hợp lệ (Chờ sửa chữa → Đang sửa chữa ⇄ Chờ linh kiện → Hoàn tất).', 1;
+        THROW 50103, N'Chuyển trạng thái phiếu không hợp lệ (Đang kiểm tra → Chờ báo giá → Chờ sửa chữa → Đang sửa chữa ⇄ Chờ linh kiện → Hoàn tất → Đã thanh toán / Đã hủy).', 1;
     END;
 
-    -- Khóa phiếu khi đã HOÀN TẤT: Chống gian lận, không cho phép sửa đổi thông tin tiếp nhận
+    -- Khóa phiếu khi đã HOÀN TẤT, ĐÃ THANH TOÁN hoặc ĐÃ HỦY: Chống gian lận, không cho phép sửa đổi thông tin tiếp nhận
     IF EXISTS (
         SELECT 1 FROM inserted i 
         JOIN deleted d ON d.maPhieu = i.maPhieu
-        WHERE d.trangThai = 'HOAN_TAT'
+        WHERE d.trangThai IN ('HOAN_TAT', 'DA_THANH_TOAN', 'DA_HUY')
           AND (
               i.bienSo <> d.bienSo 
            OR i.maNVTiepNhan <> d.maNVTiepNhan
@@ -260,12 +276,12 @@ BEGIN
     )
     BEGIN
         ROLLBACK TRANSACTION;
-        THROW 50104, N'Phiếu đã ở trạng thái HOÀN TẤT - Bị khóa toàn diện, không được chỉnh sửa thông tin.', 1;
+        THROW 50104, N'Phiếu đã ở trạng thái HOÀN TẤT hoặc ĐÃ HỦY - Bị khóa toàn diện, không được chỉnh sửa thông tin.', 1;
     END;
 END;
 GO
 
--- 9. TRIGGER KHÓA CHI TIẾT DỊCH VỤ KHI PHIẾU ĐÃ HOÀN TẤT
+-- 9. TRIGGER KHÓA CHI TIẾT DỊCH VỤ KHI PHIẾU ĐÃ HOÀN TẤT / ĐÃ HỦY
 CREATE TRIGGER trg_CTDV_KiemTra ON ChiTietDichVu
 AFTER INSERT, UPDATE, DELETE
 AS
@@ -274,12 +290,12 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM PhieuTiepNhanSuaChua p
-        WHERE p.trangThai = 'HOAN_TAT'
+        WHERE p.trangThai IN ('HOAN_TAT', 'DA_HUY')
           AND p.maPhieu IN (SELECT maPhieu FROM inserted UNION SELECT maPhieu FROM deleted)
     )
     BEGIN
         ROLLBACK TRANSACTION;
-        THROW 50111, N'Phiếu sửa chữa đã HOÀN TẤT - Không được thêm, sửa hoặc xóa dịch vụ.', 1;
+        THROW 50111, N'Phiếu sửa chữa đã HOÀN TẤT hoặc ĐÃ HỦY - Không được thêm, sửa hoặc xóa dịch vụ.', 1;
     END;
 END;
 GO
@@ -293,12 +309,12 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM PhieuTiepNhanSuaChua p
-        WHERE p.trangThai = 'HOAN_TAT'
+        WHERE p.trangThai IN ('HOAN_TAT', 'DA_HUY')
           AND p.maPhieu IN (SELECT maPhieu FROM inserted UNION SELECT maPhieu FROM deleted)
     )
     BEGIN
         ROLLBACK TRANSACTION;
-        THROW 50121, N'Phiếu sửa chữa đã HOÀN TẤT - Không được thêm, sửa hoặc xóa linh kiện.', 1;
+        THROW 50121, N'Phiếu sửa chữa đã HOÀN TẤT hoặc ĐÃ HỦY - Không được thêm, sửa hoặc xóa linh kiện.', 1;
     END;
 
     DECLARE @delta TABLE (maPhuTung VARCHAR(10) PRIMARY KEY, delta INT NOT NULL);

@@ -86,7 +86,7 @@ public final class HoaDonPanel extends BasePanel {
         // Bảng Tab 1
         String[] colsChoTT = {
                 "STT", "Mã phiếu", "Thời gian hoàn thành", "Biển số xe",
-                "Hãng & Dòng xe", "Khách hàng", "Số điện thoại", "Kỹ thuật viên chính", "Chi phí tạm tính"
+                "Hãng & Dòng xe", "Khách hàng", "Số điện thoại", "Chi phí tạm tính"
         };
         modelChoTT = new DefaultTableModel(colsChoTT, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
@@ -190,17 +190,16 @@ public final class HoaDonPanel extends BasePanel {
 
         DefaultTableCellRenderer rRight = new DefaultTableCellRenderer();
         rRight.setHorizontalAlignment(SwingConstants.RIGHT);
-        tblChoTT.getColumnModel().getColumn(8).setCellRenderer(rRight);
+        tblChoTT.getColumnModel().getColumn(7).setCellRenderer(rRight);
 
         tblChoTT.getColumnModel().getColumn(0).setPreferredWidth(45);
-        tblChoTT.getColumnModel().getColumn(1).setPreferredWidth(130);
-        tblChoTT.getColumnModel().getColumn(2).setPreferredWidth(140);
-        tblChoTT.getColumnModel().getColumn(3).setPreferredWidth(110);
-        tblChoTT.getColumnModel().getColumn(4).setPreferredWidth(170);
-        tblChoTT.getColumnModel().getColumn(5).setPreferredWidth(140);
-        tblChoTT.getColumnModel().getColumn(6).setPreferredWidth(110);
+        tblChoTT.getColumnModel().getColumn(1).setPreferredWidth(140);
+        tblChoTT.getColumnModel().getColumn(2).setPreferredWidth(150);
+        tblChoTT.getColumnModel().getColumn(3).setPreferredWidth(115);
+        tblChoTT.getColumnModel().getColumn(4).setPreferredWidth(190);
+        tblChoTT.getColumnModel().getColumn(5).setPreferredWidth(160);
+        tblChoTT.getColumnModel().getColumn(6).setPreferredWidth(120);
         tblChoTT.getColumnModel().getColumn(7).setPreferredWidth(140);
-        tblChoTT.getColumnModel().getColumn(8).setPreferredWidth(130);
 
         JScrollPane scroll = new JScrollPane(tblChoTT);
         scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1));
@@ -337,7 +336,6 @@ public final class HoaDonPanel extends BasePanel {
                     r.thongTinXe(),
                     r.tenKH(),
                     r.sdtKH(),
-                    r.tenKTV(),
                     Fmt.money(r.chiPhiTamTinh())
             });
         }
@@ -347,11 +345,19 @@ public final class HoaDonPanel extends BasePanel {
     }
 
     public void taiDuLieuTab2() {
+        String kw = txtTimKiemLichSu.getText() == null ? "" : txtTimKiemLichSu.getText().trim();
+        String pt = (String) cboLocPhuongThuc.getSelectedItem();
+        if (kw.isEmpty() && cboLocPhuongThuc.getSelectedIndex() <= 0) {
+            dsLichSu = List.of();
+            modelLichSu.setRowCount(0);
+            lblSoLuongLichSu.setText("Nhập từ khóa hoặc chọn phương thức rồi bấm Tìm kiếm để xem lịch sử hóa đơn.");
+            btnXemChiTietHD.setEnabled(false);
+            btnInHD.setEnabled(false);
+            return;
+        }
         lblSoLuongLichSu.setText("Đang tải dữ liệu...");
         new Thread(() -> {
             try {
-                String kw = txtTimKiemLichSu.getText();
-                String pt = (String) cboLocPhuongThuc.getSelectedItem();
                 List<HoaDonLichSuRow> list = hoaDonBus.layDanhSachLichSu(kw, pt);
                 SwingUtilities.invokeLater(() -> renderTab2(list));
             } catch (Exception ex) {

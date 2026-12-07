@@ -9,6 +9,7 @@ public class NhanVien {
 	private String email;
 	private String diaChi;
 	private String vaiTro;
+	private String chuyenNganh;
 	private double heSoLuong;
 	private int luongCoBan;
 	private boolean dangLam = true;
@@ -82,6 +83,14 @@ public class NhanVien {
 
 	public void setVaiTro(String vaiTro) {
 		this.vaiTro = vaiTro;
+	}
+
+	public String getChuyenNganh() {
+		return chuyenNganh;
+	}
+
+	public void setChuyenNganh(String chuyenNganh) {
+		this.chuyenNganh = chuyenNganh;
 	}
 
 	public double getHeSoLuong() {

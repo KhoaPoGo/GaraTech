@@ -53,6 +53,41 @@ public final class KhachHangXeBus {
     }
 
     /**
+     * Tìm kiếm khách hàng theo từ khóa chung (tìm theo tên, SĐT, mã KH hoặc biển số xe).
+     */
+    public static List<KhachHangOverview> searchAny(String query) {
+        List<KhachHangOverview> all = getAll();
+        String kw = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
+        String bs = query != null ? query.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "") : "";
+
+        if (kw.isEmpty() && bs.isEmpty()) {
+            return all;
+        }
+
+        List<KhachHangOverview> result = new ArrayList<>();
+        for (KhachHangOverview item : all) {
+            String ma = item.maKH() != null ? item.maKH().toLowerCase(Locale.ROOT) : "";
+            String ten = item.hoTen() != null ? item.hoTen().toLowerCase(Locale.ROOT) : "";
+            String sdt = item.soDienThoai() != null ? item.soDienThoai() : "";
+            boolean match = ma.contains(kw) || ten.contains(kw) || sdt.contains(kw);
+
+            if (!match && !bs.isEmpty() && item.danhSachXe() != null) {
+                for (Xe x : item.danhSachXe()) {
+                    String cleanPlate = x.getBienSo().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+                    if (cleanPlate.contains(bs)) {
+                        match = true;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                result.add(item);
+            }
+        }
+        return result;
+    }
+
+    /**
      * Tìm kiếm khách hàng theo từ khóa tên/SĐT và biển số xe.
      */
     public static List<KhachHangOverview> search(String keyword, String bienSo) {

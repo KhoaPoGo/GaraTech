@@ -1,16 +1,22 @@
 package entity;
 
+import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
  * Chi tiết dịch vụ thi công của một Phiếu tiếp nhận - sửa chữa.
  * Bảng ChiTietDichVu (khóa chính: maPhieu, maDichVu).
+ * Hỗ trợ phân công kỹ thuật viên và theo dõi trạng thái riêng cho từng dịch vụ.
  */
 public class ChiTietDichVu {
     private PhieuTiepNhanSuaChua phieuSuaChua;
     private DichVu dichVu;
+    private NhanVien nhanVienKyThuat;
     private int soLuong = 1;
     private double donGiaThucHien;
+    private String trangThai = "CHO_SUA";
+    private LocalDateTime thoiGianBatDau;
+    private LocalDateTime thoiGianHoanThanh;
     private String ghiChu;
 
     public ChiTietDichVu() {
@@ -45,6 +51,14 @@ public class ChiTietDichVu {
         this.dichVu = dichVu;
     }
 
+    public NhanVien getNhanVienKyThuat() {
+        return nhanVienKyThuat;
+    }
+
+    public void setNhanVienKyThuat(NhanVien nhanVienKyThuat) {
+        this.nhanVienKyThuat = nhanVienKyThuat;
+    }
+
     public int getSoLuong() {
         return soLuong;
     }
@@ -61,6 +75,40 @@ public class ChiTietDichVu {
     public void setDonGiaThucHien(double donGiaThucHien) {
         if (donGiaThucHien < 0) throw new IllegalArgumentException("Đơn giá thực hiện không được âm.");
         this.donGiaThucHien = donGiaThucHien;
+    }
+
+    public String getTrangThai() {
+        return trangThai;
+    }
+
+    public void setTrangThai(String trangThai) {
+        this.trangThai = (trangThai == null || trangThai.isBlank()) ? "CHO_SUA" : trangThai.trim();
+    }
+
+    public String getTrangThaiHienThi() {
+        if (trangThai == null) return "Chờ sửa chữa";
+        return switch (trangThai.toUpperCase()) {
+            case "DANG_SUA" -> "Đang sửa chữa";
+            case "CHO_LINH_KIEN" -> "Chờ linh kiện";
+            case "HOAN_TAT" -> "Hoàn thành";
+            default -> "Chờ sửa chữa";
+        };
+    }
+
+    public LocalDateTime getThoiGianBatDau() {
+        return thoiGianBatDau;
+    }
+
+    public void setThoiGianBatDau(LocalDateTime thoiGianBatDau) {
+        this.thoiGianBatDau = thoiGianBatDau;
+    }
+
+    public LocalDateTime getThoiGianHoanThanh() {
+        return thoiGianHoanThanh;
+    }
+
+    public void setThoiGianHoanThanh(LocalDateTime thoiGianHoanThanh) {
+        this.thoiGianHoanThanh = thoiGianHoanThanh;
     }
 
     public String getGhiChu() {

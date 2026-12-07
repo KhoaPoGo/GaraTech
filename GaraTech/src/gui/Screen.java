@@ -11,11 +11,13 @@ import gui.panel.DieuPhoiPanel;
 import gui.panel.HoaDonPanel;
 import gui.panel.KhuyenMaiPanel;
 import gui.panel.KhachHangXePanel;
+import gui.panel.KiemTraXeKTVPanel;
 import gui.panel.QuanLyDichVuPanel;
 import gui.panel.NhapKhoPanel;
 import gui.panel.PlaceholderPanel;
 import gui.panel.PhuTungTonKhoPanel;
 import gui.panel.TiepNhanXePanel;
+import gui.panel.TraCuuPhuTungKTVPanel;
 import gui.panel.XuatKhoPanel;
 import gui.panel.YeuCauPhuTungPanel;
 
@@ -42,10 +44,18 @@ public enum Screen {
             "Chỉ xem các phiếu tiếp nhận-sửa chữa thống nhất theo trạng thái và thông tin tiến độ.",
             DieuPhoiPanel::new),
     // ---- Kỹ thuật viên (SV4) ----
-    CONG_VIEC_KTV("Thực hiện sửa chữa", "SV4", EnumSet.of(KY_THUAT_VIEN),
-            "Chỉ KTV thấy phiếu được phân công cho mình; tick hạng mục đã làm; cập nhật tiến độ & kết quả; xong thì chuyển sang Chờ kiểm tra.",
+    CONG_VIEC_KTV("Phân công sửa chữa", "SV4", EnumSet.of(KY_THUAT_VIEN),
+            "4 thẻ KPI ca sửa, lọc phiếu phân công, chẩn đoán lỗi, cập nhật tiến độ sửa chữa và vật tư sử dụng.",
             CongViecKTVPanel::new),
+
+    KIEM_TRA_XE_KTV("Kiểm tra & chẩn đoán xe", "SV4", EnumSet.of(KY_THUAT_VIEN),
+            "Kiểm tra xe tiếp nhận, nhập kết luận chẩn đoán, đề xuất dịch vụ/phụ tùng và gửi báo giá cho Tiếp nhận viên.",
+            KiemTraXeKTVPanel::new),
     
+    TRA_CUU_PHU_TUNG("Tra cứu phụ tùng", "SV4", EnumSet.of(KY_THUAT_VIEN),
+            "Tra cứu danh mục phụ tùng, tồn kho, vị trí lưu kho và giá tham khảo (chỉ xem).",
+            TraCuuPhuTungKTVPanel::new),
+
     YEU_CAU_PHU_TUNG("Yêu cầu cấp phụ tùng", "SV4", EnumSet.of(KY_THUAT_VIEN),
             "KTV gửi yêu cầu xuất phụ tùng cho kho (trạng thái Chờ xác nhận); xem tình trạng yêu cầu đã gửi.",
             YeuCauPhuTungPanel::new),
@@ -54,11 +64,11 @@ public enum Screen {
     DASHBOARD_TIEP_NHAN("Điều hành tiếp nhận", "SV2", EnumSet.of(TIEP_NHAN),
             "Giám sát xe vào xưởng, 4 chỉ số KPI ca trực, thanh tiến độ xưởng và hàng đợi giao xe.",
             DashboardTiepNhanPanel::new),
-    KHACH_HANG_XE("Quản lý khách hàng & xe", "SV2", EnumSet.of(QUAN_LY, TIEP_NHAN, KY_THUAT_VIEN),
-            "Danh sách + chi tiết + lịch sử sửa chữa; popup thêm khách; SĐT 10 số bắt đầu 0; chặn trùng biển số; không xóa nếu đã có chứng từ. KTV chỉ xem.",
+    KHACH_HANG_XE("Quản lý khách hàng & xe", "SV2", EnumSet.of(QUAN_LY, TIEP_NHAN),
+            "Danh sách + chi tiết + lịch sử sửa chữa; popup thêm khách; SĐT 10 số bắt đầu 0; chặn trùng biển số; không xóa nếu đã có chứng từ.",
             KhachHangXePanel::new),
     TIEP_NHAN_XE("Quản lý tiếp nhận & sửa chữa", "SV2", EnumSet.of(TIEP_NHAN),
-            "Quản lý vòng đời phiếu Tiếp nhận - Sửa chữa thống nhất; chọn khách/xe, phân công KTV, dịch vụ đề nghị, theo dõi 4 trạng thái.",
+            "Quản lý vòng đời phiếu Tiếp nhận - Sửa chữa; tra cứu khách/xe, kiểm tra & báo giá, phân công KTV, theo dõi toàn bộ trạng thái.",
             TiepNhanXePanel::new),
     HOA_DON("Lập hóa đơn & thanh toán", "SV4", EnumSet.of(TIEP_NHAN),
             "Chỉ lập khi phiếu Hoàn thành; tiền công + phụ tùng − giảm giá + VAT 10%; lịch sử thanh toán; in hóa đơn.",
@@ -68,8 +78,8 @@ public enum Screen {
             null),
 
     // ---- Kho (SV3) ----
-    PHU_TUNG_TON_KHO("Quản lý phụ tùng & tồn kho", "SV3", EnumSet.of(QUAN_LY, KHO, KY_THUAT_VIEN),
-            "Bảng phụ tùng, cột tình trạng xanh/cam/đỏ; bấm 1 món xem lịch sử nhập xuất + người thực hiện; KTV chỉ đọc.",
+    PHU_TUNG_TON_KHO("Quản lý phụ tùng & tồn kho", "SV3", EnumSet.of(QUAN_LY, KHO),
+            "Bảng phụ tùng, cột tình trạng xanh/cam/đỏ; bấm 1 món xem lịch sử nhập xuất + người thực hiện.",
             PhuTungTonKhoPanel::new),
     NHAP_KHO("Quản lý nhập kho", "SV3", EnumSet.of(KHO),
             "Chọn nhà cung cấp; số lượng × đơn giá = thành tiền, tổng lô hàng; cột Tồn trước / Tồn sau; ghi trong 1 transaction.",
@@ -109,6 +119,8 @@ public enum Screen {
             case DASHBOARD -> "dashboard.png";
             case DIEU_PHOI -> "progress.png";
             case CONG_VIEC_KTV -> "repair.png";
+            case KIEM_TRA_XE_KTV -> "inspection.png";
+            case TRA_CUU_PHU_TUNG -> "parts.png";
             case YEU_CAU_PHU_TUNG -> "parts-request.png";
             case DASHBOARD_TIEP_NHAN -> "reception.png";
             case KHACH_HANG_XE -> "customers.png";
