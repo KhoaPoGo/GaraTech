@@ -50,6 +50,7 @@ public final class MainFrame extends JFrame {
         setSize(1360, 840);
         setMinimumSize(new Dimension(1100, 700));
         setLocationRelativeTo(null);
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
 
         Navigator.setHandler(this::show);
         List<Screen> menu = Screen.forRole(u.role());
