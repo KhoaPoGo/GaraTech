@@ -10,7 +10,6 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] args) {
-        System.setProperty("file.encoding", "UTF-8");
         Theme.install();
         // Màn hình chờ: kiểm tra kết nối CSDL rồi mở màn hình đăng nhập
         SwingUtilities.invokeLater(() -> SplashScreen.run(Main::showLogin));
