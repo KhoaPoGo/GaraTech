@@ -4,7 +4,6 @@ import bus.HoaDonBus;
 import entity.ChiTietDichVu;
 import entity.ChiTietHoaDon;
 import entity.ChiTietLinhKien;
-import entity.GiaoDichThanhToan;
 import entity.HoaDon;
 import entity.KhachHang;
 import entity.PhieuTiepNhanSuaChua;

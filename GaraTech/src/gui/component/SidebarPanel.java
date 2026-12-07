@@ -60,7 +60,7 @@ public final class SidebarPanel extends JPanel {
         menu.setOpaque(false);
         menu.setLayout(new BoxLayout(menu, BoxLayout.Y_AXIS));
         for (Screen s : screens) {
-            NavButton b = new NavButton(s.title());
+            NavButton b = new NavButton(s.title(), Images.icon("icons", s.iconFile(), 28, 28));
             b.addActionListener(e -> onSelect.accept(s));
             b.setAlignmentX(LEFT_ALIGNMENT);
             buttons.put(s, b);

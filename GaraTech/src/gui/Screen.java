@@ -104,6 +104,26 @@ public enum Screen {
         this.factory = factory;
     }
 
+    public String iconFile() {
+        return switch (this) {
+            case DASHBOARD -> "dashboard.png";
+            case DIEU_PHOI -> "progress.png";
+            case CONG_VIEC_KTV -> "repair.png";
+            case YEU_CAU_PHU_TUNG -> "parts-request.png";
+            case DASHBOARD_TIEP_NHAN -> "reception.png";
+            case KHACH_HANG_XE -> "customers.png";
+            case TIEP_NHAN_XE -> "repair-ticket.png";
+            case HOA_DON -> "invoice.png";
+            case BAN_GIAO -> "handover.png";
+            case PHU_TUNG_TON_KHO -> "inventory.png";
+            case NHAP_KHO -> "stock-in.png";
+            case XUAT_KHO -> "stock-out.png";
+            case DICH_VU_NHAN_SU -> "staff.png";
+            case QUAN_LY_DICH_VU -> "services.png";
+            case KHUYEN_MAI -> "promotion.png";
+            case BAO_CAO -> "reports.png";
+        };
+    }
     public String title() { return title; }
     public String owner() { return owner; }
     public String hint() { return hint; }

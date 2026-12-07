@@ -443,7 +443,7 @@ public final class DichVuNhanSuPanel extends BasePanel {
             super(new BorderLayout(0, 12));
             setOpaque(false);
             setBorder(UI.pad(14, 0, 0, 0));
-            add(UI.muted("Quyền truy cập được cố định theo vai trò (khai báo trong Screen.java). Muốn đổi quyền của một người, hãy đổi vai trò ở tab Nhân viên."),
+            add(UI.muted("Quyền truy cập được cố định theo vai trò. Muốn đổi quyền của một người, hãy đổi vai trò ở tab Nhân viên."),
                     BorderLayout.NORTH);
             Role[] roles = Role.values();
             String[] cols = new String[roles.length + 1];

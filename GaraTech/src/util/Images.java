@@ -13,7 +13,11 @@ public final class Images {
     private Images() {}
 
     public static ImageIcon icon(String name, int maxW, int maxH) {
-        try (InputStream in = Images.class.getResourceAsStream("/images/" + name)) {
+        return icon("images", name, maxW, maxH);
+    }
+
+    public static ImageIcon icon(String directory, String name, int maxW, int maxH) {
+        try (InputStream in = Images.class.getResourceAsStream("/" + directory + "/" + name)) {
             if (in == null) return null;
             BufferedImage src = ImageIO.read(in);
             double k = Math.min((double) maxW / src.getWidth(), (double) maxH / src.getHeight());

@@ -9,7 +9,6 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] args) {
-        System.setProperty("file.encoding", "UTF-8");
         Theme.install();
         SwingUtilities.invokeLater(Main::showLogin);
     }

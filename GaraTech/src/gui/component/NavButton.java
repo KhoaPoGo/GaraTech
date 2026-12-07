@@ -1,6 +1,7 @@
 package gui.component;
 
 
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.SwingConstants;
 import java.awt.Color;
@@ -19,8 +20,10 @@ final class NavButton extends JButton {
     private boolean selected;
     private boolean hover;
 
-    NavButton(String text) {
+    NavButton(String text, Icon icon) {
         super(text);
+        setIcon(icon);
+        setIconTextGap(10);
         setHorizontalAlignment(SwingConstants.LEFT);
         setContentAreaFilled(false);
         setBorderPainted(false);
@@ -28,8 +31,8 @@ final class NavButton extends JButton {
         setOpaque(false);
         setMargin(new Insets(0, 16, 0, 12));
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        setPreferredSize(new Dimension(200, 42));
-        setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        setPreferredSize(new Dimension(200, 46));
+        setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
         setFont(Theme.font(Font.PLAIN, 13));
         setForeground(new Color(0xD4DCE8));
         addMouseListener(new MouseAdapter() {
