@@ -40,9 +40,9 @@ public enum Screen {
     DASHBOARD("Tổng quan hệ thống", "SV1", EnumSet.of(QUAN_LY),
             "Số xe tiếp nhận / đang sửa / hoàn thành kỹ thuật / doanh thu ngày; biểu đồ 7 ngày; cảnh báo tồn kho; phiếu đang hoạt động.",
             DashBoardPanel::new),
-    DIEU_PHOI("Kiểm tra tiến độ", "SV1", EnumSet.of(QUAN_LY),
-            "Chỉ xem các phiếu tiếp nhận-sửa chữa thống nhất theo trạng thái và thông tin tiến độ.",
-            DieuPhoiPanel::new),
+    //DIEU_PHOI("Kiểm tra tiến độ", "SV1", EnumSet.of(QUAN_LY),
+    //       "Chỉ xem các phiếu tiếp nhận-sửa chữa thống nhất theo trạng thái và thông tin tiến độ.",
+    //        DieuPhoiPanel::new),
     // ---- Kỹ thuật viên (SV4) ----
     CONG_VIEC_KTV("Phân công sửa chữa", "SV4", EnumSet.of(KY_THUAT_VIEN),
             "4 thẻ KPI ca sửa, lọc phiếu phân công, chẩn đoán lỗi, cập nhật tiến độ sửa chữa và vật tư sử dụng.",
@@ -117,7 +117,6 @@ public enum Screen {
     public String iconFile() {
         return switch (this) {
             case DASHBOARD -> "dashboard.png";
-            case DIEU_PHOI -> "progress.png";
             case CONG_VIEC_KTV -> "repair.png";
             case KIEM_TRA_XE_KTV -> "inspection.png";
             case TRA_CUU_PHU_TUNG -> "parts.png";

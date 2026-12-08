@@ -74,9 +74,6 @@ public final class DashBoardPanel extends BasePanel {
         JButton refresh = UI.secondaryButton("Làm mới");
         refresh.addActionListener(e -> reload());
         actions.add(refresh);
-        JButton go = UI.primaryButton("Theo dõi tiến độ");
-        go.addActionListener(e -> Navigator.go(Screen.DIEU_PHOI));
-        actions.add(go);
 
         JPanel content = new JPanel(new GridBagLayout());
         content.setOpaque(false);
@@ -284,7 +281,6 @@ public final class DashBoardPanel extends BasePanel {
         JPanel head = new JPanel(new BorderLayout());
         head.setOpaque(false);
         head.add(UI.h2("Phiếu sửa chữa đang hoạt động"), BorderLayout.WEST);
-        head.add(link("Điều phối & tiến độ →", () -> Navigator.go(Screen.DIEU_PHOI)), BorderLayout.EAST);
         card.add(head, BorderLayout.NORTH);
 
         JTable t = UI.table(tableModel);
