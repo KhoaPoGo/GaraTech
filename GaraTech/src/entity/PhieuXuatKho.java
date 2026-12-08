@@ -1,13 +1,19 @@
 package entity;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class PhieuXuatKho {
 	private String maPhieuXK;
+	private PhieuTiepNhanSuaChua phieuSuaChua;
+	private NhanVien ktvYeuCau;
+	private NhanVien nhanVienKho;
 	private LocalDateTime ngayXuat;
 	private String lyDoXuat;
 	private double tongGiaTri;
 	private String trangThai;
+	private List<ChiTietXuatKho> dsChiTiet = new ArrayList<>();
 	
 	public PhieuXuatKho() {
 		super();
@@ -61,6 +67,38 @@ public class PhieuXuatKho {
 
 	public void setTrangThai(String trangThai) {
 		this.trangThai = trangThai;
+	}
+
+	public PhieuTiepNhanSuaChua getPhieuSuaChua() {
+		return phieuSuaChua;
+	}
+
+	public void setPhieuSuaChua(PhieuTiepNhanSuaChua phieuSuaChua) {
+		this.phieuSuaChua = phieuSuaChua;
+	}
+
+	public NhanVien getKtvYeuCau() {
+		return ktvYeuCau;
+	}
+
+	public void setKtvYeuCau(NhanVien ktvYeuCau) {
+		this.ktvYeuCau = ktvYeuCau;
+	}
+
+	public NhanVien getNhanVienKho() {
+		return nhanVienKho;
+	}
+
+	public void setNhanVienKho(NhanVien nhanVienKho) {
+		this.nhanVienKho = nhanVienKho;
+	}
+
+	public List<ChiTietXuatKho> getDsChiTiet() {
+		return dsChiTiet;
+	}
+
+	public void setDsChiTiet(List<ChiTietXuatKho> dsChiTiet) {
+		this.dsChiTiet = dsChiTiet != null ? dsChiTiet : new ArrayList<>();
 	}
 
 	@Override
