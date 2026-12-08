@@ -229,7 +229,15 @@ public final class TiepNhanXePanel extends BasePanel {
             default -> null;
         };
 
-
+        if (kw.isEmpty() && tt == null) {
+            dsPhieu = new ArrayList<>();
+            modelPhieu.setRowCount(0);
+            btnXemChiTiet.setEnabled(false);
+            btnSuaPhieu.setEnabled(false);
+            lblSoLuong.setText("Nhập từ khóa hoặc chọn trạng thái để tra cứu phiếu tiếp nhận.");
+            return;
+        }
+        
         lblSoLuong.setText("Đang tải dữ liệu...");
         btnXemChiTiet.setEnabled(false);
         btnSuaPhieu.setEnabled(false);
