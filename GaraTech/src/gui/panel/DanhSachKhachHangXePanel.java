@@ -511,11 +511,8 @@ public final class DanhSachKhachHangXePanel extends JPanel {
         String kw = searchKeywordField.getText();
         String plate = searchPlateField.getText();
         if ((kw == null || kw.isBlank()) && (plate == null || plate.isBlank())) {
-            currentList = new ArrayList<>();
-            tableModel.setRowCount(0);
-            clearDetail();
-            lblCustomerCount.setText("0 khách hàng");
-            lblPagingStatus.setText("Nhập tên/SĐT hoặc biển số xe để tra cứu khách hàng");
+            currentList = KhachHangXeBus.getAll();
+            updateCustomerTable(currentList);
             return;
         }
         currentList = KhachHangXeBus.search(kw, plate);
