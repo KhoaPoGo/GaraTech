@@ -285,7 +285,7 @@ BEGIN TRY
     END;
 
     ------------------------------------------------------------------
-    -- 2. HOA DON, CHI TIET HOA DON VA GIAO DICH
+    -- 2. HOA DON VA CHI TIET HOA DON (thong tin thanh toan tich hop tren HoaDon)
     -- 4 hoa don da thanh toan, 3 hoa don chua thanh toan.
     ------------------------------------------------------------------
 
@@ -307,9 +307,6 @@ BEGIN TRY
             ('CTHD00102', 'HD20261201-0001', 'DichVu', 'DV0001', NULL, N'Thay dầu động cơ', 1, 150000, 0),
             ('CTHD00103', 'HD20261201-0001', 'PhuTung', NULL, 'PT0001', N'Dầu nhớt 5W-30 (1L)', 3, 180000, 0),
             ('CTHD00104', 'HD20261201-0001', 'PhuTung', NULL, 'PT0002', N'Lọc dầu động cơ', 1, 100000, 0);
-
-        INSERT INTO GiaoDichThanhToan(maGiaoDich, maHoaDon, maNV, ngayThanhToan, soTien, phuongThuc, trangThai) VALUES
-            ('GD-20261201-001', 'HD20261201-0001', 'NV26002', '2026-12-01 11:40:00', 1309000, N'Chuyển khoản', N'Đã thanh toán');
     END;
 
     -- Hoa don 02: chua thanh toan - 1.870.000 d
@@ -349,9 +346,6 @@ BEGIN TRY
             ('CTHD00109', 'HD20261204-0001', 'DichVu', 'DV0017', NULL, N'Thay má phanh sau', 1, 220000, 0),
             ('CTHD00110', 'HD20261204-0001', 'PhuTung', NULL, 'PT0003', N'Má phanh trước chính hãng', 1, 650000, 0),
             ('CTHD00111', 'HD20261204-0001', 'PhuTung', NULL, 'PT0019', N'Má phanh sau', 1, 480000, 0);
-
-        INSERT INTO GiaoDichThanhToan(maGiaoDich, maHoaDon, maNV, ngayThanhToan, soTien, phuongThuc, trangThai) VALUES
-            ('GD-20261204-001', 'HD20261204-0001', 'NV26011', '2026-12-04 12:30:00', 1760000, N'Tiền mặt', N'Đã thanh toán');
     END;
 
     -- Hoa don 06: da thanh toan - 4.565.000 d
@@ -374,9 +368,6 @@ BEGIN TRY
             ('CTHD00115', 'HD20261206-0001', 'PhuTung', NULL, 'PT0022', N'Giảm xóc trước', 2, 950000, 0),
             ('CTHD00116', 'HD20261206-0001', 'PhuTung', NULL, 'PT0023', N'Rotuyn lái ngoài', 2, 290000, 0),
             ('CTHD00117', 'HD20261206-0001', 'PhuTung', NULL, 'PT0024', N'Cao su cân bằng', 4, 110000, 0);
-
-        INSERT INTO GiaoDichThanhToan(maGiaoDich, maHoaDon, maNV, ngayThanhToan, soTien, phuongThuc, trangThai) VALUES
-            ('GD-20261206-001', 'HD20261206-0001', 'NV26011', '2026-12-06 16:25:00', 4565000, N'Chuyển khoản', N'Đã thanh toán');
     END;
 
     -- Hoa don 08: da thanh toan - 1.562.000 d
@@ -397,9 +388,6 @@ BEGIN TRY
             ('CTHD00119', 'HD20261208-0001', 'DichVu', 'DV0013', NULL, N'Chẩn đoán lỗi động cơ', 1, 150000, 0),
             ('CTHD00120', 'HD20261208-0001', 'PhuTung', NULL, 'PT0011', N'Lọc gió động cơ', 1, 130000, 0),
             ('CTHD00121', 'HD20261208-0001', 'PhuTung', NULL, 'PT0012', N'Lọc nhiên liệu', 1, 190000, 0);
-
-        INSERT INTO GiaoDichThanhToan(maGiaoDich, maHoaDon, maNV, ngayThanhToan, soTien, phuongThuc, trangThai) VALUES
-            ('GD-20261208-001', 'HD20261208-0001', 'NV26002', '2026-12-08 13:30:00', 1562000, N'Tiền mặt', N'Đã thanh toán');
     END;
 
     -- Hoa don 09: chua thanh toan - 2.992.000 d
@@ -464,10 +452,10 @@ WHERE ngayLap >= '2026-12-01' AND ngayLap < '2026-12-09'
 GROUP BY trangThai
 ORDER BY trangThai;
 
-SELECT CONVERT(date, ngayThanhToan) AS ngay, SUM(soTien) AS doanhThuDaThu
-FROM GiaoDichThanhToan
+SELECT CONVERT(date, ngayLap) AS ngay, SUM(tongTienThanhToan) AS doanhThuDaThu
+FROM HoaDon
 WHERE trangThai = N'Đã thanh toán'
-  AND ngayThanhToan >= '2026-12-01' AND ngayThanhToan < '2026-12-09'
-GROUP BY CONVERT(date, ngayThanhToan)
+  AND ngayLap >= '2026-12-01' AND ngayLap < '2026-12-09'
+GROUP BY CONVERT(date, ngayLap)
 ORDER BY ngay;
 GO

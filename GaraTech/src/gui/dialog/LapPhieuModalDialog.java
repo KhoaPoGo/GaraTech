@@ -1,12 +1,10 @@
 package gui.dialog;
 
+import bus.KhachHangXeBus;
 import bus.PhieuTiepNhanSuaChuaBus;
 import bus.PhieuTiepNhanSuaChuaBus.TiepNhanInput;
 import com.formdev.flatlaf.FlatClientProperties;
-import dao.DichVuDao;
-import dao.NhanVienDao;
 import dao.NhanVienDao.KtvWithLoad;
-import dao.XeDao;
 import entity.ChiTietDichVu;
 import entity.DichVu;
 import entity.KhachHang;
@@ -94,7 +92,6 @@ public final class LapPhieuModalDialog extends JDialog {
     private final JComboBox<String> cboFuel = new JComboBox<>(new String[]{
             "0% (Hết)", "25% (1/4 bình)", "50% (1/2 bình)", "75% (3/4 bình)", "100% (Đầy bình)"
     });
-    private final JTextField txtHenTra = new JTextField();
     private final JTextArea taYeuCau = new JTextArea(3, 20);
     private final JTextArea taTinhTrang = new JTextArea(3, 20);
     private final JTextField txtGhiChu = new JTextField();
@@ -294,8 +291,8 @@ public final class LapPhieuModalDialog extends JDialog {
         pContent.add(row1);
         pContent.add(Box.createVerticalStrut(10));
 
-        // Hàng 2: ODO | Mức nhiên liệu | Hẹn trả xe
-        JPanel row2 = new JPanel(new GridLayout(1, 3, 14, 0));
+        // Hàng 2: ODO | Mức nhiên liệu
+        JPanel row2 = new JPanel(new GridLayout(1, 2, 14, 0));
         row2.setOpaque(false);
 
         txtOdo.setFont(Theme.font(Font.PLAIN, 13));
@@ -309,12 +306,6 @@ public final class LapPhieuModalDialog extends JDialog {
         cboFuel.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
         cboFuel.setPreferredSize(new Dimension(0, 36));
         row2.add(wrapField("Mức nhiên liệu *", cboFuel));
-
-        txtHenTra.setFont(Theme.font(Font.PLAIN, 13));
-        txtHenTra.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, "dd/MM/yyyy HH:mm");
-        txtHenTra.putClientProperty(FlatClientProperties.STYLE, "arc:10; margin:4,8,4,8; borderColor:#D5DBE5");
-        txtHenTra.setPreferredSize(new Dimension(0, 36));
-        row2.add(wrapField("Dự kiến hẹn trả xe", txtHenTra));
         pContent.add(row2);
         pContent.add(Box.createVerticalStrut(10));
 
@@ -466,7 +457,7 @@ public final class LapPhieuModalDialog extends JDialog {
         cboTechnician.addItem("-- Chọn KTV kiểm tra / phụ trách --");
         try {
             listTechnicians.clear();
-            listTechnicians.addAll(new NhanVienDao().findKyThuatVienKemTai());
+            listTechnicians.addAll(phieuBus.layDanhSachKtvKemTai());
             for (KtvWithLoad item : listTechnicians) {
                 cboTechnician.addItem(item.formatComboText());
             }
@@ -497,7 +488,7 @@ public final class LapPhieuModalDialog extends JDialog {
         cboDichVu.addItem("-- Chọn dịch vụ đề nghị --");
         try {
             listAvailableServices.clear();
-            listAvailableServices.addAll(new DichVuDao().findActive());
+            listAvailableServices.addAll(phieuBus.layDanhSachDichVuHoatDong());
             for (DichVu dv : listAvailableServices) {
                 cboDichVu.addItem(dv.getMaDichVu() + " - " + dv.getTenDichVu() + " (" + Fmt.money(dv.getTienCong()) + ")");
             }
@@ -514,7 +505,6 @@ public final class LapPhieuModalDialog extends JDialog {
         }
         LocalDateTime now = LocalDateTime.now();
         txtThoiGianTiepNhan.setText(now.format(DT_FMT));
-        txtHenTra.setText(now.plusDays(1).format(DT_FMT));
 
         if (Session.user() != null) {
             txtNhanVienTiepNhan.setText(Session.user().hoTen() + " (" + Session.user().maNV() + ")");
@@ -549,7 +539,7 @@ public final class LapPhieuModalDialog extends JDialog {
 
         try {
             listVehicles.clear();
-            listVehicles.addAll(XeDao.findByMaKH(kh.getMaKH()));
+            listVehicles.addAll(KhachHangXeBus.getDanhSachXe(kh.getMaKH()));
             if (listVehicles.isEmpty()) {
                 cboVehicle.addItem("-- Khách hàng chưa có xe đăng ký --");
                 selectedVehicle = null;
@@ -747,17 +737,7 @@ public final class LapPhieuModalDialog extends JDialog {
         }
 
         String maTnv = Session.user() != null ? Session.user().maNV() : "NV001";
-
         LocalDateTime henTra = null;
-        String henTraStr = txtHenTra.getText().trim();
-        if (!henTraStr.isEmpty()) {
-            try {
-                henTra = LocalDateTime.parse(henTraStr, DT_FMT);
-            } catch (Exception ex) {
-                Msg.error(this, "Định dạng thời gian hẹn trả không hợp lệ (dd/MM/yyyy HH:mm).");
-                return;
-            }
-        }
 
         TiepNhanInput input = new TiepNhanInput(
                 selectedCustomer.getMaKH(),

@@ -18,7 +18,7 @@ import java.util.function.Function;
  *   NhanVien         NV26001            PhieuSuaChua     PSC-20261101-001
  *   DichVu           DV0001             PhieuNhapKho     PNK-20261101-001
  *   PhuTung          PT0001             PhieuXuatKho     PXK-20261101-001
- *   NhaCungCap       NCC001             GiaoDichThanhToan GD-20261101-001
+ *   NhaCungCap       NCC001             KhuyenMai        KM202611-01
  *   HangMucSuaChua   HM0001             HoaDon           HD20261101-0001
  *   ChiTietXuatKho   CTXK00001          ChiTietHoaDon    CTHD00001
  * </pre>

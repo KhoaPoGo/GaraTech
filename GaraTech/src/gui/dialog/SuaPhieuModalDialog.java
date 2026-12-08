@@ -3,11 +3,7 @@ package gui.dialog;
 import bus.PhieuTiepNhanSuaChuaBus;
 import bus.PhieuTiepNhanSuaChuaBus.CapNhatThongTinInput;
 import com.formdev.flatlaf.FlatClientProperties;
-import dao.DichVuDao;
-import dao.NhanVienDao;
 import dao.NhanVienDao.KtvWithLoad;
-import dao.PhieuTiepNhanSuaChuaDao;
-import dao.PhuTungDao;
 import entity.ChiTietDichVu;
 import entity.ChiTietLinhKien;
 import entity.DichVu;
@@ -68,7 +64,7 @@ public final class SuaPhieuModalDialog extends JDialog {
     private PhieuTiepNhanSuaChua phieu;
     private final Runnable onSavedCallback;
     private final PhieuTiepNhanSuaChuaBus phieuBus = new PhieuTiepNhanSuaChuaBus();
-    private final PhieuTiepNhanSuaChuaDao phieuDao = new PhieuTiepNhanSuaChuaDao();
+    // Toàn bộ truy vấn dữ liệu đi qua phieuBus (chuẩn 3 tầng GUI -> BUS -> DAO)
 
     // Khách hàng & Xe (Chỉ đọc)
     private final JLabel lblCustomerDisplay = new JLabel("---");
@@ -534,7 +530,7 @@ public final class SuaPhieuModalDialog extends JDialog {
         cboKtvDichVu.addItem("-- Mặc định theo KTV chính --");
         try {
             listKtv.clear();
-            listKtv.addAll(new NhanVienDao().findKyThuatVienKemTai());
+            listKtv.addAll(phieuBus.layDanhSachKtvKemTai());
             for (KtvWithLoad item : listKtv) {
                 String txt = item.formatComboText();
                 cboTechnician.addItem(txt);
@@ -568,7 +564,7 @@ public final class SuaPhieuModalDialog extends JDialog {
         cboDichVu.addItem("-- Chọn dịch vụ thêm vào --");
         try {
             listAvailableServices.clear();
-            listAvailableServices.addAll(new DichVuDao().findActive());
+            listAvailableServices.addAll(phieuBus.layDanhSachDichVuHoatDong());
             for (DichVu dv : listAvailableServices) {
                 cboDichVu.addItem(dv.getMaDichVu() + " - " + dv.getTenDichVu() + " (" + Fmt.money(dv.getTienCong()) + ")");
             }
@@ -582,7 +578,7 @@ public final class SuaPhieuModalDialog extends JDialog {
         cboPhuTung.addItem("-- Chọn phụ tùng thêm vào --");
         try {
             listAvailableParts.clear();
-            listAvailableParts.addAll(new PhuTungDao().findAll());
+            listAvailableParts.addAll(phieuBus.layDanhSachPhuTung());
             for (PhuTung pt : listAvailableParts) {
                 cboPhuTung.addItem(pt.getMaPhuTung() + " - " + pt.getTenPhuTung()
                         + " (" + Fmt.money(pt.getDonGiaBan()) + " · Tồn: " + pt.getSoLuongTon() + ")");
@@ -656,7 +652,7 @@ public final class SuaPhieuModalDialog extends JDialog {
 
     private void reloadServicesTable() {
         try {
-            phieu = phieuDao.findById(phieu.getMaPhieu());
+            phieu = phieuBus.layThongTinPhieu(phieu.getMaPhieu());
         } catch (Exception ex) {
             ex.printStackTrace();
         }

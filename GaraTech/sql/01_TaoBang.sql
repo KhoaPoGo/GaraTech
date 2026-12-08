@@ -455,20 +455,6 @@ CREATE TABLE ChiTietHoaDon (
 );
 GO
 
-CREATE TABLE GiaoDichThanhToan (
-    maGiaoDich    VARCHAR(20)   NOT NULL PRIMARY KEY,
-    maHoaDon      VARCHAR(20)   NOT NULL REFERENCES HoaDon(maHoaDon) ON DELETE CASCADE,
-    maNV          VARCHAR(10)   NOT NULL REFERENCES NhanVien(maNV),
-    ngayThanhToan DATETIME2     NOT NULL DEFAULT SYSDATETIME(),
-    soTien        DECIMAL(18,0) NOT NULL,
-    phuongThuc    NVARCHAR(20)  NOT NULL,
-    trangThai     NVARCHAR(20)  NOT NULL DEFAULT N'Chờ thanh toán',
-    CONSTRAINT CK_GD_tien CHECK (soTien >= 0),
-    CONSTRAINT CK_GD_pt   CHECK (phuongThuc IN (N'Tiền mặt', N'Chuyển khoản', N'Thẻ')),
-    CONSTRAINT CK_GD_tt   CHECK (trangThai IN (N'Chờ thanh toán', N'Đã thanh toán', N'Hủy'))
-);
-GO
-
 PRINT N'-> Đã hoàn tất tạo cấu trúc bảng GaraTechDB mới thành công!';
 GO
 

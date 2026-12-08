@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * Các truy vấn thống kê cho Dashboard và Báo cáo của quản lý (chỉ đọc).
  * Khoảng thời gian luôn là [từ 00:00 ngày from, đến 00:00 ngày to+1) nên bao gồm trọn ngày cuối.
- * "Thực thu" tính từ GiaoDichThanhToan trạng thái "Đã thanh toán"; hóa đơn "Đã hủy" không tính.
+ * "Thực thu" tính từ HoaDon trạng thái "Đã thanh toán"; hóa đơn "Đã hủy" không tính.
  */
 public class BaoCaoDao {
 

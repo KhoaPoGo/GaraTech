@@ -2,9 +2,7 @@ package gui.dialog;
 
 import bus.PhieuTiepNhanSuaChuaBus;
 import com.formdev.flatlaf.FlatClientProperties;
-import dao.NhanVienDao;
 import dao.NhanVienDao.KtvWithLoad;
-import dao.PhieuTiepNhanSuaChuaDao;
 import dao.PhieuTiepNhanSuaChuaDao.PhieuTiepNhanSuaChuaRow;
 import entity.ChiTietDichVu;
 import entity.ChiTietLinhKien;
@@ -56,7 +54,7 @@ public final class ChiTietPhieuModalDialog extends JDialog {
 
     private final String maPhieu;
     private final Runnable onDataChangedCallback;
-    private final PhieuTiepNhanSuaChuaDao phieuDao = new PhieuTiepNhanSuaChuaDao();
+    // Toàn bộ truy vấn dữ liệu đi qua phieuBus (chuẩn 3 tầng GUI -> BUS -> DAO)
     private final PhieuTiepNhanSuaChuaBus phieuBus = new PhieuTiepNhanSuaChuaBus();
 
     private PhieuTiepNhanSuaChua currentEntity;
@@ -98,7 +96,7 @@ public final class ChiTietPhieuModalDialog extends JDialog {
         }
     };
     private final JTable tblDichVu = UI.table(modelDichVu);
-    private final NhanVienDao nhanVienDao = new NhanVienDao();
+    // Dùng phieuBus.layDanhSachKtvKemTai() thay vì gọi thẳng NhanVienDao
     private List<KtvWithLoad> listKtv = new ArrayList<>();
     private boolean suppressTableEvents = false;
     private final JLabel lblTongTienDichVu = UI.label("Tổng tiền dịch vụ: 0 đ", Font.BOLD, 13, Theme.NAVY);
@@ -410,8 +408,8 @@ public final class ChiTietPhieuModalDialog extends JDialog {
 
     public void loadTicketData() {
         try {
-            currentEntity = phieuDao.findById(maPhieu);
-            List<PhieuTiepNhanSuaChuaRow> rows = phieuDao.layDanhSachChoTiepNhanVien(maPhieu, null, null, null);
+            currentEntity = phieuBus.layThongTinPhieu(maPhieu);
+            List<PhieuTiepNhanSuaChuaRow> rows = phieuBus.layDanhSachChoTiepNhanVien(maPhieu, null, null, null);
             if (!rows.isEmpty()) {
                 currentRow = rows.get(0);
             }
@@ -670,7 +668,7 @@ public final class ChiTietPhieuModalDialog extends JDialog {
     // =========================================================================
     private void loadTechnicians() {
         try {
-            listKtv = nhanVienDao.findKyThuatVienKemTai();
+            listKtv = phieuBus.layDanhSachKtvKemTai();
         } catch (Exception ex) {
             listKtv = new ArrayList<>();
         }

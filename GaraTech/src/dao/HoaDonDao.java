@@ -24,7 +24,7 @@ import java.util.List;
 
 /**
  * Data Access Object cho module Hóa đơn & Thanh toán.
- * Quản lý các bảng HoaDon, ChiTietHoaDon, GiaoDichThanhToan.
+ * Quản lý các bảng HoaDon, ChiTietHoaDon (thông tin thanh toán tích hợp trực tiếp trên HoaDon).
  * Hỗ trợ chế độ Demo Mode khi chưa khởi động CSDL.
  */
 public class HoaDonDao {
@@ -194,7 +194,11 @@ public class HoaDonDao {
                 String phuongThuc = rs.getString("phuongThuc") != null ? rs.getString("phuongThuc") : "Tiền mặt";
                 String maGD = rs.getString("maGiaoDich") != null ? rs.getString("maGiaoDich") : "";
 
-                if (!ptLoc.isEmpty() && !ptLoc.equals("-- Tất cả phương thức --") && !ptLoc.equalsIgnoreCase(phuongThuc)) {
+                if (!ptLoc.isEmpty()
+                        && !ptLoc.equals("-- Tất cả phương thức --")
+                        && !ptLoc.equals("Tất cả phương thức")
+                        && !ptLoc.equals("-- Lọc phương thức --")
+                        && !ptLoc.equalsIgnoreCase(phuongThuc)) {
                     continue;
                 }
 
@@ -574,7 +578,11 @@ public class HoaDonDao {
             String kw = tuKhoa != null ? tuKhoa.trim().toLowerCase() : "";
             String pt = locPhuongThuc != null ? locPhuongThuc.trim() : "";
             return DS_LICHSU.stream().filter(r -> {
-                if (!pt.isEmpty() && !pt.equals("-- Tất cả phương thức --") && !pt.equalsIgnoreCase(r.phuongThuc())) {
+                if (!pt.isEmpty()
+                        && !pt.equals("-- Tất cả phương thức --")
+                        && !pt.equals("Tất cả phương thức")
+                        && !pt.equals("-- Lọc phương thức --")
+                        && !pt.equalsIgnoreCase(r.phuongThuc())) {
                     return false;
                 }
                 if (!kw.isEmpty()) {

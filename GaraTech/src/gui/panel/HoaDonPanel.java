@@ -55,8 +55,11 @@ public final class HoaDonPanel extends BasePanel {
 
     private JTabbedPane tabbedPane;
 
+    private static final int PAGE_SIZE = 10;
+
     // ── TAB 1: XE HOÀN TẤT CHỜ THANH TOÁN ────────────────────────────────────
     private List<HoaDonChoThanhToanRow> dsChoThanhToan = new ArrayList<>();
+    private int currentPageTab1 = 1;
     private final DefaultTableModel modelChoTT;
     private final JTable tblChoTT;
     private final JTextField txtTimKiemChoTT = new JTextField();
@@ -64,20 +67,27 @@ public final class HoaDonPanel extends BasePanel {
     private final JButton btnLamMoiChoTT = UI.secondaryButton("Làm mới");
     private final JButton btnThanhToan = UI.primaryButton("Lập hóa đơn & Thanh toán");
     private final JLabel lblSoLuongChoTT = UI.muted("Đang tải dữ liệu...");
+    private final JLabel lblPagingTab1 = UI.muted("Trang 1 / 1");
+    private final JButton btnPrevTab1 = UI.secondaryButton("< Trước");
+    private final JButton btnNextTab1 = UI.secondaryButton("Sau >");
 
     // ── TAB 2: LỊCH SỬ HÓA ĐƠN ĐÃ THANH TOÁN ─────────────────────────────────
     private List<HoaDonLichSuRow> dsLichSu = new ArrayList<>();
+    private int currentPageTab2 = 1;
     private final DefaultTableModel modelLichSu;
     private final JTable tblLichSu;
     private final JTextField txtTimKiemLichSu = new JTextField();
     private final JComboBox<String> cboLocPhuongThuc = new JComboBox<>(new String[]{
-            "-- Tất cả phương thức --", "Tiền mặt", "Chuyển khoản"
+            "-- Lọc phương thức --", "Tất cả phương thức", "Tiền mặt", "Chuyển khoản"
     });
     private final JButton btnTimLichSu = UI.secondaryButton("Tìm kiếm");
     private final JButton btnLamMoiLichSu = UI.secondaryButton("Làm mới");
     private final JButton btnXemChiTietHD = UI.secondaryButton("Xem chi tiết hóa đơn");
     private final JButton btnInHD = UI.primaryButton("In hóa đơn");
     private final JLabel lblSoLuongLichSu = UI.muted("Đang tải dữ liệu...");
+    private final JLabel lblPagingTab2 = UI.muted("Trang 1 / 1");
+    private final JButton btnPrevTab2 = UI.secondaryButton("< Trước");
+    private final JButton btnNextTab2 = UI.secondaryButton("Sau >");
 
     public HoaDonPanel() {
         super("", "Quản lý hóa đơn & thanh toán",
@@ -93,10 +103,10 @@ public final class HoaDonPanel extends BasePanel {
         };
         tblChoTT = UI.table(modelChoTT);
 
-        // Bảng Tab 2
+        // Bảng Tab 2 (bỏ Tiền dịch vụ, Tiền phụ tùng, Giảm giá, Thuế VAT — giữ Tổng thanh toán)
         String[] colsLichSu = {
-                "STT", "Mã hóa đơn", "Mã phiếu", "Thời gian thanh toán", "Khách hàng", "Biển số xe",
-                "Tiền dịch vụ", "Tiền phụ tùng", "Giảm giá", "Thuế VAT", "Tổng thanh toán", "Phương thức"
+                "STT", "Mã hóa đơn", "Mã phiếu", "Thời gian thanh toán",
+                "Khách hàng", "Biển số xe", "Tổng thanh toán", "Phương thức"
         };
         modelLichSu = new DefaultTableModel(colsLichSu, 0) {
             @Override public boolean isCellEditable(int r, int c) { return false; }
@@ -192,21 +202,42 @@ public final class HoaDonPanel extends BasePanel {
         rRight.setHorizontalAlignment(SwingConstants.RIGHT);
         tblChoTT.getColumnModel().getColumn(7).setCellRenderer(rRight);
 
-        tblChoTT.getColumnModel().getColumn(0).setPreferredWidth(45);
-        tblChoTT.getColumnModel().getColumn(1).setPreferredWidth(140);
+        tblChoTT.getColumnModel().getColumn(0).setMinWidth(55);
+        tblChoTT.getColumnModel().getColumn(0).setPreferredWidth(60);
+        tblChoTT.getColumnModel().getColumn(0).setMaxWidth(75);
+        tblChoTT.getColumnModel().getColumn(1).setMinWidth(160);
+        tblChoTT.getColumnModel().getColumn(1).setPreferredWidth(175);
         tblChoTT.getColumnModel().getColumn(2).setPreferredWidth(150);
         tblChoTT.getColumnModel().getColumn(3).setPreferredWidth(115);
-        tblChoTT.getColumnModel().getColumn(4).setPreferredWidth(190);
-        tblChoTT.getColumnModel().getColumn(5).setPreferredWidth(160);
-        tblChoTT.getColumnModel().getColumn(6).setPreferredWidth(120);
-        tblChoTT.getColumnModel().getColumn(7).setPreferredWidth(140);
+        tblChoTT.getColumnModel().getColumn(4).setPreferredWidth(180);
+        tblChoTT.getColumnModel().getColumn(5).setPreferredWidth(155);
+        tblChoTT.getColumnModel().getColumn(6).setPreferredWidth(115);
+        tblChoTT.getColumnModel().getColumn(7).setPreferredWidth(135);
 
         JScrollPane scroll = new JScrollPane(tblChoTT);
         scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1));
         cardTable.add(scroll, BorderLayout.CENTER);
 
+        cardTable.add(buildPaginationBar(lblPagingTab1, btnPrevTab1, btnNextTab1), BorderLayout.SOUTH);
+
         pnl.add(cardTable, BorderLayout.CENTER);
         return pnl;
+    }
+
+    private JPanel buildPaginationBar(JLabel lbl, JButton btnPrev, JButton btnNext) {
+        JPanel pFooter = new JPanel(new BorderLayout());
+        pFooter.setOpaque(false);
+        pFooter.add(lbl, BorderLayout.WEST);
+        JPanel pBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        pBtns.setOpaque(false);
+        btnPrev.setPreferredSize(new Dimension(92, 32));
+        btnNext.setPreferredSize(new Dimension(92, 32));
+        btnPrev.setEnabled(false);
+        btnNext.setEnabled(false);
+        pBtns.add(btnPrev);
+        pBtns.add(btnNext);
+        pFooter.add(pBtns, BorderLayout.EAST);
+        return pFooter;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -275,32 +306,35 @@ public final class HoaDonPanel extends BasePanel {
         tblLichSu.getColumnModel().getColumn(2).setCellRenderer(rCenter);
         tblLichSu.getColumnModel().getColumn(3).setCellRenderer(rCenter);
         tblLichSu.getColumnModel().getColumn(5).setCellRenderer(rCenter);
-        tblLichSu.getColumnModel().getColumn(11).setCellRenderer(rCenter);
+        tblLichSu.getColumnModel().getColumn(7).setCellRenderer(rCenter);
 
         DefaultTableCellRenderer rRight = new DefaultTableCellRenderer();
         rRight.setHorizontalAlignment(SwingConstants.RIGHT);
         tblLichSu.getColumnModel().getColumn(6).setCellRenderer(rRight);
-        tblLichSu.getColumnModel().getColumn(7).setCellRenderer(rRight);
-        tblLichSu.getColumnModel().getColumn(8).setCellRenderer(rRight);
-        tblLichSu.getColumnModel().getColumn(9).setCellRenderer(rRight);
-        tblLichSu.getColumnModel().getColumn(10).setCellRenderer(rRight);
 
-        tblLichSu.getColumnModel().getColumn(0).setPreferredWidth(40);
-        tblLichSu.getColumnModel().getColumn(1).setPreferredWidth(130);
-        tblLichSu.getColumnModel().getColumn(2).setPreferredWidth(130);
-        tblLichSu.getColumnModel().getColumn(3).setPreferredWidth(140);
-        tblLichSu.getColumnModel().getColumn(4).setPreferredWidth(140);
-        tblLichSu.getColumnModel().getColumn(5).setPreferredWidth(100);
-        tblLichSu.getColumnModel().getColumn(6).setPreferredWidth(100);
-        tblLichSu.getColumnModel().getColumn(7).setPreferredWidth(100);
-        tblLichSu.getColumnModel().getColumn(8).setPreferredWidth(90);
-        tblLichSu.getColumnModel().getColumn(9).setPreferredWidth(90);
-        tblLichSu.getColumnModel().getColumn(10).setPreferredWidth(130);
-        tblLichSu.getColumnModel().getColumn(11).setPreferredWidth(110);
+        tblLichSu.getColumnModel().getColumn(0).setMinWidth(55);
+        tblLichSu.getColumnModel().getColumn(0).setPreferredWidth(60);
+        tblLichSu.getColumnModel().getColumn(0).setMaxWidth(75);
+        tblLichSu.getColumnModel().getColumn(1).setMinWidth(150);
+        tblLichSu.getColumnModel().getColumn(1).setPreferredWidth(165);
+        tblLichSu.getColumnModel().getColumn(2).setMinWidth(155);
+        tblLichSu.getColumnModel().getColumn(2).setPreferredWidth(175);
+        tblLichSu.getColumnModel().getColumn(3).setMinWidth(140);
+        tblLichSu.getColumnModel().getColumn(3).setPreferredWidth(155);
+        tblLichSu.getColumnModel().getColumn(4).setMinWidth(150);
+        tblLichSu.getColumnModel().getColumn(4).setPreferredWidth(190);
+        tblLichSu.getColumnModel().getColumn(5).setMinWidth(105);
+        tblLichSu.getColumnModel().getColumn(5).setPreferredWidth(115);
+        tblLichSu.getColumnModel().getColumn(6).setMinWidth(130);
+        tblLichSu.getColumnModel().getColumn(6).setPreferredWidth(145);
+        tblLichSu.getColumnModel().getColumn(7).setMinWidth(110);
+        tblLichSu.getColumnModel().getColumn(7).setPreferredWidth(120);
 
         JScrollPane scroll = new JScrollPane(tblLichSu);
         scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1));
         cardTable.add(scroll, BorderLayout.CENTER);
+
+        cardTable.add(buildPaginationBar(lblPagingTab2, btnPrevTab2, btnNextTab2), BorderLayout.SOUTH);
 
         pnl.add(cardTable, BorderLayout.CENTER);
         return pnl;
@@ -324,12 +358,24 @@ public final class HoaDonPanel extends BasePanel {
 
     private void renderTab1(List<HoaDonChoThanhToanRow> list) {
         this.dsChoThanhToan = list != null ? list : List.of();
-        modelChoTT.setRowCount(0);
-        int stt = 1;
+        this.currentPageTab1 = 1;
+        renderTab1Page();
+    }
 
-        for (HoaDonChoThanhToanRow r : dsChoThanhToan) {
+    private void renderTab1Page() {
+        modelChoTT.setRowCount(0);
+        int total = dsChoThanhToan.size();
+        int totalPages = Math.max(1, (int) Math.ceil(total / (double) PAGE_SIZE));
+        if (currentPageTab1 > totalPages) currentPageTab1 = totalPages;
+        if (currentPageTab1 < 1) currentPageTab1 = 1;
+
+        int start = (currentPageTab1 - 1) * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, total);
+
+        for (int i = start; i < end; i++) {
+            HoaDonChoThanhToanRow r = dsChoThanhToan.get(i);
             modelChoTT.addRow(new Object[]{
-                    stt++,
+                    i + 1,
                     r.maPhieu(),
                     r.thoiGianHoanThanh() != null ? r.thoiGianHoanThanh().format(TIME_FMT) : "--",
                     r.bienSo(),
@@ -340,21 +386,39 @@ public final class HoaDonPanel extends BasePanel {
             });
         }
 
-        lblSoLuongChoTT.setText("Hiển thị " + dsChoThanhToan.size() + " xe chờ thanh toán");
+        if (total == 0) {
+            lblSoLuongChoTT.setText("Không có xe nào chờ thanh toán");
+            lblPagingTab1.setText("Trang 1 / 1 (0 phiếu)");
+        } else {
+            lblSoLuongChoTT.setText(String.format("Hiển thị %d–%d / %d xe chờ thanh toán", start + 1, end, total));
+            lblPagingTab1.setText(String.format("Trang %d / %d (tối đa %d dòng/trang)", currentPageTab1, totalPages, PAGE_SIZE));
+        }
+        btnPrevTab1.setEnabled(currentPageTab1 > 1);
+        btnNextTab1.setEnabled(currentPageTab1 < totalPages);
         btnThanhToan.setEnabled(false);
     }
 
     public void taiDuLieuTab2() {
         String kw = txtTimKiemLichSu.getText() == null ? "" : txtTimKiemLichSu.getText().trim();
-        String pt = (String) cboLocPhuongThuc.getSelectedItem();
-        if (kw.isEmpty() && cboLocPhuongThuc.getSelectedIndex() <= 0) {
+        int idx = cboLocPhuongThuc.getSelectedIndex();
+
+        // idx 0: "-- Lọc phương thức --" (mặc định)
+        // idx 1: "Tất cả phương thức" (lấy tất cả hóa đơn)
+        // idx 2..3: "Tiền mặt" / "Chuyển khoản"
+        if (kw.isEmpty() && idx <= 0) {
             dsLichSu = List.of();
+            currentPageTab2 = 1;
             modelLichSu.setRowCount(0);
-            lblSoLuongLichSu.setText("Nhập từ khóa hoặc chọn phương thức rồi bấm Tìm kiếm để xem lịch sử hóa đơn.");
+            lblSoLuongLichSu.setText("Nhập từ khóa hoặc chọn phương thức để xem lịch sử hóa đơn.");
+            lblPagingTab2.setText("Trang 1 / 1");
+            btnPrevTab2.setEnabled(false);
+            btnNextTab2.setEnabled(false);
             btnXemChiTietHD.setEnabled(false);
             btnInHD.setEnabled(false);
             return;
         }
+
+        String pt = (idx <= 1) ? "" : (String) cboLocPhuongThuc.getSelectedItem();
         lblSoLuongLichSu.setText("Đang tải dữ liệu...");
         new Thread(() -> {
             try {
@@ -368,36 +432,65 @@ public final class HoaDonPanel extends BasePanel {
 
     private void renderTab2(List<HoaDonLichSuRow> list) {
         this.dsLichSu = list != null ? list : List.of();
-        modelLichSu.setRowCount(0);
-        int stt = 1;
+        this.currentPageTab2 = 1;
+        renderTab2Page();
+    }
 
-        for (HoaDonLichSuRow r : dsLichSu) {
+    private void renderTab2Page() {
+        modelLichSu.setRowCount(0);
+        int total = dsLichSu.size();
+        int totalPages = Math.max(1, (int) Math.ceil(total / (double) PAGE_SIZE));
+        if (currentPageTab2 > totalPages) currentPageTab2 = totalPages;
+        if (currentPageTab2 < 1) currentPageTab2 = 1;
+
+        int start = (currentPageTab2 - 1) * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, total);
+
+        for (int i = start; i < end; i++) {
+            HoaDonLichSuRow r = dsLichSu.get(i);
             modelLichSu.addRow(new Object[]{
-                    stt++,
+                    i + 1,
                     r.maHoaDon(),
                     r.maPhieu(),
                     r.ngayLap() != null ? r.ngayLap().format(TIME_FMT) : "--",
                     r.tenKH(),
                     r.bienSo(),
-                    Fmt.money(r.tongTienDichVu()),
-                    Fmt.money(r.tongTienPhuTung()),
-                    r.giamGia() > 0 ? ("-" + Fmt.money(r.giamGia())) : "0 ₫",
-                    Fmt.money(r.thueVAT()),
                     Fmt.money(r.tongTienThanhToan()),
                     r.phuongThuc()
             });
         }
 
-        lblSoLuongLichSu.setText("Hiển thị " + dsLichSu.size() + " hóa đơn đã thanh toán");
+        if (total == 0) {
+            lblSoLuongLichSu.setText("Không tìm thấy hóa đơn nào phù hợp.");
+            lblPagingTab2.setText("Trang 1 / 1 (0 hóa đơn)");
+        } else {
+            lblSoLuongLichSu.setText(String.format("Hiển thị %d–%d / %d hóa đơn đã thanh toán", start + 1, end, total));
+            lblPagingTab2.setText(String.format("Trang %d / %d (tối đa %d dòng/trang)", currentPageTab2, totalPages, PAGE_SIZE));
+        }
+        btnPrevTab2.setEnabled(currentPageTab2 > 1);
+        btnNextTab2.setEnabled(currentPageTab2 < totalPages);
         btnXemChiTietHD.setEnabled(false);
         btnInHD.setEnabled(false);
     }
 
-    private void moDialogThanhToan() {
+    private HoaDonChoThanhToanRow getSelectedTab1Item() {
         int row = tblChoTT.getSelectedRow();
-        if (row < 0 || row >= dsChoThanhToan.size()) return;
+        if (row < 0) return null;
+        int idx = (currentPageTab1 - 1) * PAGE_SIZE + row;
+        return (idx >= 0 && idx < dsChoThanhToan.size()) ? dsChoThanhToan.get(idx) : null;
+    }
 
-        HoaDonChoThanhToanRow item = dsChoThanhToan.get(row);
+    private HoaDonLichSuRow getSelectedTab2Item() {
+        int row = tblLichSu.getSelectedRow();
+        if (row < 0) return null;
+        int idx = (currentPageTab2 - 1) * PAGE_SIZE + row;
+        return (idx >= 0 && idx < dsLichSu.size()) ? dsLichSu.get(idx) : null;
+    }
+
+    private void moDialogThanhToan() {
+        HoaDonChoThanhToanRow item = getSelectedTab1Item();
+        if (item == null) return;
+
         ThanhToanHoaDonModalDialog dlg = new ThanhToanHoaDonModalDialog(
                 SwingUtilities.getWindowAncestor(this),
                 item.maPhieu(),
@@ -410,10 +503,9 @@ public final class HoaDonPanel extends BasePanel {
     }
 
     private void moDialogXemChiTiet() {
-        int row = tblLichSu.getSelectedRow();
-        if (row < 0 || row >= dsLichSu.size()) return;
+        HoaDonLichSuRow item = getSelectedTab2Item();
+        if (item == null) return;
 
-        HoaDonLichSuRow item = dsLichSu.get(row);
         ChiTietHoaDonModalDialog dlg = new ChiTietHoaDonModalDialog(
                 SwingUtilities.getWindowAncestor(this),
                 item.maHoaDon()
@@ -422,10 +514,9 @@ public final class HoaDonPanel extends BasePanel {
     }
 
     private void moDialogInHoaDon() {
-        int row = tblLichSu.getSelectedRow();
-        if (row < 0 || row >= dsLichSu.size()) return;
+        HoaDonLichSuRow item = getSelectedTab2Item();
+        if (item == null) return;
 
-        HoaDonLichSuRow item = dsLichSu.get(row);
         InHoaDonDialog dlg = new InHoaDonDialog(
                 SwingUtilities.getWindowAncestor(this),
                 item.maHoaDon()
@@ -503,6 +594,34 @@ public final class HoaDonPanel extends BasePanel {
             boolean hasSel = tblLichSu.getSelectedRow() >= 0;
             btnXemChiTietHD.setEnabled(hasSel);
             btnInHD.setEnabled(hasSel);
+        });
+
+        btnPrevTab1.addActionListener(e -> {
+            if (currentPageTab1 > 1) {
+                currentPageTab1--;
+                renderTab1Page();
+            }
+        });
+        btnNextTab1.addActionListener(e -> {
+            int totalPages = Math.max(1, (int) Math.ceil(dsChoThanhToan.size() / (double) PAGE_SIZE));
+            if (currentPageTab1 < totalPages) {
+                currentPageTab1++;
+                renderTab1Page();
+            }
+        });
+
+        btnPrevTab2.addActionListener(e -> {
+            if (currentPageTab2 > 1) {
+                currentPageTab2--;
+                renderTab2Page();
+            }
+        });
+        btnNextTab2.addActionListener(e -> {
+            int totalPages = Math.max(1, (int) Math.ceil(dsLichSu.size() / (double) PAGE_SIZE));
+            if (currentPageTab2 < totalPages) {
+                currentPageTab2++;
+                renderTab2Page();
+            }
         });
 
         tblLichSu.addMouseListener(new MouseAdapter() {

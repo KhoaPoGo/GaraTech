@@ -1,7 +1,7 @@
 package gui.panel;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import dao.TiepNhanDashboardDao;
+import bus.PhieuTiepNhanSuaChuaBus;
 import dao.TiepNhanDashboardDao.DashboardData;
 import dao.TiepNhanDashboardDao.KtvWorkloadRow;
 import dao.TiepNhanDashboardDao.PhieuDangXuLyRow;
@@ -59,19 +59,13 @@ import java.util.List;
 
 /**
  * Bảng điều hành Tiếp nhận xe (Dashboard Tiếp nhận viên).
- * Tối ưu hóa giao diện:
- * - Số hiển thị dạng số nguyên gọn gàng (0, 1, 2...).
- * - Bỏ icon/emoji theo yêu cầu.
- * - Khối "Tải công việc Kỹ thuật viên" sắp xếp tăng dần từ ít việc nhất đến nhiều việc nhất.
- * - Bộ lọc trạng thái phiếu cho bảng hàng đợi xe.
- * - Ô trạng thái dạng Pill bo tròn mềm mại, chuẩn UI hiện đại.
  */
 public final class DashboardTiepNhanPanel extends BasePanel {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("dd/MM · HH:mm");
 
-    private final TiepNhanDashboardDao dashboardDao = new TiepNhanDashboardDao();
+    private final PhieuTiepNhanSuaChuaBus phieuBus = new PhieuTiepNhanSuaChuaBus();
 
     // 1. Actions Bar
     private final JButton btnLamMoi = UI.secondaryButton("Làm mới (F5)");
@@ -375,7 +369,7 @@ public final class DashboardTiepNhanPanel extends BasePanel {
     public void loadData() {
         new Thread(() -> {
             try {
-                DashboardData data = dashboardDao.getDashboardData();
+                DashboardData data = phieuBus.layDashboardTiepNhan();
                 SwingUtilities.invokeLater(() -> renderData(data));
             } catch (Exception ex) {
                 ex.printStackTrace();

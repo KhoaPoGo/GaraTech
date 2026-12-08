@@ -25,6 +25,7 @@ import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableCellRenderer;
@@ -41,7 +42,9 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -73,11 +76,14 @@ public final class LichSuXePanel extends JPanel {
     private final JButton btnViewPsc = UI.primaryButton("Xem phiếu tiếp nhận - sửa chữa");
     private final JButton btnBackCust = UI.secondaryButton("Quay về hồ sơ khách");
 
-    // State
+    // State & cache lịch sử theo biển số để chuyển xe tức thì không bị đơ UI
     private Xe vehicleInHistory;
     private KhachHang customerInHistory;
     private List<Xe> customerVehicles = new ArrayList<>();
     private List<LichSuSuaChuaRow> currentVehicleHistoryRows = new ArrayList<>();
+    private final Map<String, List<LichSuSuaChuaRow>> historyCache = new HashMap<>();
+    private String cachedMaKH = null;
+    private long loadToken = 0;
 
     public LichSuXePanel(Runnable onBack) {
         this.onBack = Objects.requireNonNull(onBack, "onBack must not be null");
@@ -189,13 +195,64 @@ public final class LichSuXePanel extends JPanel {
         if (xe == null) return;
         this.vehicleInHistory = xe;
         this.customerInHistory = kh != null ? kh : xe.getKhachHang();
-        this.customerVehicles = allVehicles != null ? allVehicles : Collections.emptyList();
+        String newMaKH = this.customerInHistory != null ? this.customerInHistory.getMaKH() : null;
+        boolean sameCustomer = newMaKH != null && newMaKH.equals(cachedMaKH) && !historyCache.isEmpty();
 
+        if (!sameCustomer) {
+            historyCache.clear();
+            cachedMaKH = newMaKH;
+            this.customerVehicles = (allVehicles != null && !allVehicles.isEmpty())
+                    ? new ArrayList<>(allVehicles)
+                    : (this.customerInHistory != null
+                        ? KhachHangXeBus.getDanhSachXe(this.customerInHistory.getMaKH())
+                        : Collections.singletonList(xe));
+        } else if (allVehicles != null && !allVehicles.isEmpty()) {
+            this.customerVehicles = new ArrayList<>(allVehicles);
+        }
+
+        // Nếu đã có trong cache -> chuyển xe tức thì 0ms, không truy vấn SQL lặp lại
+        if (historyCache.containsKey(xe.getBienSo())) {
+            renderHistoryVehicleCards();
+            applyVehicleHistory(xe, historyCache.get(xe.getBienSo()));
+            revalidate();
+            repaint();
+            return;
+        }
+
+        // Lần đầu mở hồ sơ khách -> hiển thị UI ngay và tải lịch sử toàn bộ xe trên luồng nền
         renderHistoryVehicleCards();
-        loadVehicleHistory(xe);
+        lblHistoryOdoVal.setText(String.format("%,.0f km", xe.getSoKmHienTai()));
+        lblHistoryRepairCount.setText("...");
+        lblHistoryLastDate.setText("Đang tải...");
+        vehHistoryModel.setRowCount(0);
+        clearHistoryDetail();
 
-        revalidate();
-        repaint();
+        final long token = ++loadToken;
+        final List<Xe> vehiclesToLoad = new ArrayList<>(this.customerVehicles);
+        new SwingWorker<Map<String, List<LichSuSuaChuaRow>>, Void>() {
+            @Override
+            protected Map<String, List<LichSuSuaChuaRow>> doInBackground() {
+                Map<String, List<LichSuSuaChuaRow>> map = new HashMap<>();
+                for (Xe v : vehiclesToLoad) {
+                    List<LichSuSuaChuaRow> rows = KhachHangXeBus.getLichSuSuaChua(v.getBienSo(), Collections.singletonList(v));
+                    map.put(v.getBienSo(), rows != null ? rows : Collections.emptyList());
+                }
+                return map;
+            }
+
+            @Override
+            protected void done() {
+                if (token != loadToken) return;
+                try {
+                    historyCache.putAll(get());
+                    renderHistoryVehicleCards();
+                    applyVehicleHistory(vehicleInHistory, historyCache.getOrDefault(vehicleInHistory.getBienSo(), Collections.emptyList()));
+                    revalidate();
+                    repaint();
+                } catch (Exception ignored) {
+                }
+            }
+        }.execute();
 
         SwingUtilities.invokeLater(() -> {
             JScrollPane parentScroll = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
@@ -209,9 +266,7 @@ public final class LichSuXePanel extends JPanel {
         historyVehicleCardsPanel.removeAll();
         List<Xe> vehicles = (customerVehicles != null && !customerVehicles.isEmpty())
                 ? customerVehicles
-                : (customerInHistory != null
-                    ? KhachHangXeBus.getDanhSachXe(customerInHistory.getMaKH())
-                    : Collections.singletonList(vehicleInHistory));
+                : Collections.singletonList(vehicleInHistory);
 
         for (Xe x : vehicles) {
             boolean isSelected = vehicleInHistory != null && x.getBienSo().equalsIgnoreCase(vehicleInHistory.getBienSo());
@@ -264,10 +319,10 @@ public final class LichSuXePanel extends JPanel {
         card.add(lModel);
         card.add(Box.createVerticalStrut(4));
 
-        // Row 3: Color · ODO [· Chưa có lịch sử]
+        // Row 3: Color · ODO [· Chưa có lịch sử] (đọc từ cache, không query SQL trong vòng lặp)
         String odoStr = String.format("%,.0f km", x.getSoKmHienTai());
-        List<LichSuSuaChuaRow> hist = KhachHangXeBus.getLichSuSuaChua(x.getBienSo(), Collections.emptyList());
-        String note = (hist == null || hist.isEmpty()) ? " · Chưa có lịch sử" : "";
+        List<LichSuSuaChuaRow> hist = historyCache.get(x.getBienSo());
+        String note = (hist != null && hist.isEmpty()) ? " · Chưa có lịch sử" : "";
         JLabel lSub = UI.muted(x.getMauXe() + " · " + odoStr + note);
         lSub.setFont(Theme.font(Font.PLAIN, 12));
         lSub.setAlignmentX(LEFT_ALIGNMENT);
@@ -276,6 +331,9 @@ public final class LichSuXePanel extends JPanel {
         card.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
+                if (vehicleInHistory != null && x.getBienSo().equalsIgnoreCase(vehicleInHistory.getBienSo())) {
+                    return;
+                }
                 setVehicle(x, customerInHistory, customerVehicles);
             }
         });
@@ -283,13 +341,9 @@ public final class LichSuXePanel extends JPanel {
         return card;
     }
 
-    private void loadVehicleHistory(Xe xe) {
+    private void applyVehicleHistory(Xe xe, List<LichSuSuaChuaRow> list) {
         vehHistoryModel.setRowCount(0);
-        currentVehicleHistoryRows.clear();
-
-        List<Xe> dummyList = Collections.singletonList(xe);
-        List<LichSuSuaChuaRow> list = KhachHangXeBus.getLichSuSuaChua(xe.getBienSo(), dummyList);
-        currentVehicleHistoryRows = list != null ? list : new ArrayList<>();
+        currentVehicleHistoryRows = list != null ? new ArrayList<>(list) : new ArrayList<>();
 
         // 1. Update Stat cards
         lblHistoryOdoVal.setText(String.format("%,.0f km", xe.getSoKmHienTai()));

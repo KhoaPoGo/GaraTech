@@ -13,6 +13,8 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
@@ -48,11 +50,23 @@ public final class FormThemXePanel extends JPanel {
     private final JLabel lblAddVehPointsStat = UI.h2("0");
     private final JLabel lblAddVehCountStat = UI.h2("0 xe");
 
+    private static final String[] HANG_XE_LIST = {
+            "Toyota", "Honda", "Hyundai", "Kia", "Mazda", "Ford",
+            "Mitsubishi", "VinFast", "Suzuki", "Mercedes-Benz",
+            "BMW", "Lexus", "Nissan", "Chevrolet", "Isuzu", "Peugeot", "Khác"
+    };
+
+    private static final String[] MAU_SON_LIST = {
+            "Trắng", "Đen", "Bạc", "Xám", "Đỏ", "Xanh dương",
+            "Xanh lá", "Nâu", "Vàng", "Cam", "Kem / Be", "Khác"
+    };
+
     // Form inputs
     private final JTextField txtAddVehPlate = new JTextField();
-    private final JTextField txtAddVehMakeModel = new JTextField();
+    private final JComboBox<String> cboAddVehBrand = new JComboBox<>(HANG_XE_LIST);
+    private final JTextField txtAddVehModel = new JTextField();
     private final JTextField txtAddVehYear = new JTextField();
-    private final JTextField txtAddVehColor = new JTextField();
+    private final JComboBox<String> cboAddVehColor = new JComboBox<>(MAU_SON_LIST);
     private final JTextField txtAddVehOdo = new JTextField("0");
     private final JTextField txtAddVehRegDate = new JTextField();
 
@@ -99,14 +113,15 @@ public final class FormThemXePanel extends JPanel {
         bRight.add(statCount);
         banner.add(bRight, BorderLayout.EAST);
         banner.setAlignmentX(LEFT_ALIGNMENT);
+        banner.setMaximumSize(new Dimension(Integer.MAX_VALUE, 108));
         add(banner);
 
-        add(Box.createVerticalStrut(18));
+        add(Box.createVerticalStrut(16));
 
         // 2. Vehicle form card
         RoundedPanel card = new RoundedPanel(16, Theme.CARD);
         card.setLayout(new BorderLayout(0, 18));
-        card.setBorder(BorderFactory.createEmptyBorder(24, 28, 24, 28));
+        card.setBorder(BorderFactory.createEmptyBorder(22, 26, 22, 26));
 
         JPanel formHead = new JPanel(new BorderLayout());
         formHead.setOpaque(false);
@@ -114,17 +129,25 @@ public final class FormThemXePanel extends JPanel {
         formHead.add(UI.muted("* Thông tin bắt buộc"), BorderLayout.EAST);
         card.add(formHead, BorderLayout.NORTH);
 
-        JPanel grid = new JPanel(new GridLayout(3, 2, 20, 16));
+        cboAddVehBrand.setEditable(true);
+        cboAddVehColor.setEditable(true);
+
+        JPanel grid = new JPanel(new GridLayout(4, 2, 20, 14));
         grid.setOpaque(false);
 
-        grid.add(formFieldInput("Biển số *", txtAddVehPlate, "Chữ in hoa; 6~12 ký tự; không trùng bất kỳ xe đã có."));
-        grid.add(formFieldInput("Hãng / dòng xe *", txtAddVehMakeModel, "Nhập hãng / dòng xe (ví dụ: Kia / Seltos)"));
+        grid.add(formFieldInput("Biển số *", txtAddVehPlate, "Chữ in hoa; 6~12 ký tự; không trùng xe đã có."));
+        grid.add(formFieldCombo("Hãng xe *", cboAddVehBrand, "Chọn hãng xe phổ biến hoặc nhập trực tiếp"));
 
+        grid.add(formFieldInput("Dòng xe (Model) *", txtAddVehModel, "Ví dụ: Vios, Seltos, City, Ranger..."));
         grid.add(formFieldInput("Năm sản xuất *", txtAddVehYear, "Từ 1980 đến năm hiện tại"));
-        grid.add(formFieldInput("Màu sơn *", txtAddVehColor, "Nhập màu sơn"));
 
+        grid.add(formFieldCombo("Màu sơn *", cboAddVehColor, "Chọn màu sơn hoặc nhập trực tiếp"));
         grid.add(formFieldInput("ODO hiện tại *", txtAddVehOdo, "Số km không âm"));
-        grid.add(formFieldInput("Ngày đăng ký *", txtAddVehRegDate, "Không sau ngày hiện tại"));
+
+        grid.add(formFieldInput("Ngày đăng ký *", txtAddVehRegDate, "Định dạng dd/MM/yyyy, không sau hôm nay"));
+        JPanel emptyCell = new JPanel();
+        emptyCell.setOpaque(false);
+        grid.add(emptyCell);
 
         // Bottom Actions: Lưu xe | Hủy
         JPanel bot = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
@@ -147,9 +170,11 @@ public final class FormThemXePanel extends JPanel {
         vContent.add(Box.createVerticalStrut(20));
         vContent.add(bot);
 
-        card.add(vContent, BorderLayout.NORTH);
+        card.add(vContent, BorderLayout.CENTER);
         card.setAlignmentX(LEFT_ALIGNMENT);
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 500));
         add(card);
+        add(Box.createVerticalGlue());
     }
 
     public void setCustomer(KhachHang kh, String pendingPlate) {
@@ -176,9 +201,10 @@ public final class FormThemXePanel extends JPanel {
 
         // Clear & populate inputs
         txtAddVehPlate.setText(pendingPlate != null ? pendingPlate : "");
-        txtAddVehMakeModel.setText("");
+        cboAddVehBrand.setSelectedIndex(0);
+        txtAddVehModel.setText("");
         txtAddVehYear.setText(String.valueOf(LocalDate.now().getYear()));
-        txtAddVehColor.setText("");
+        cboAddVehColor.setSelectedIndex(0);
         txtAddVehOdo.setText("0");
         txtAddVehRegDate.setText(LocalDate.now().format(DMY));
 
@@ -189,24 +215,13 @@ public final class FormThemXePanel extends JPanel {
         if (currentCustomer == null) return;
         try {
             String plate = txtAddVehPlate.getText().trim().toUpperCase();
-            String makeModel = txtAddVehMakeModel.getText().trim();
-            String hangXe = "";
-            String model = "";
-            if (makeModel.contains("/")) {
-                String[] p = makeModel.split("/", 2);
-                hangXe = p[0].trim();
-                model = p[1].trim();
-            } else if (makeModel.contains(" ")) {
-                int idx = makeModel.indexOf(" ");
-                hangXe = makeModel.substring(0, idx).trim();
-                model = makeModel.substring(idx + 1).trim();
-            } else {
-                hangXe = makeModel;
-                model = makeModel;
-            }
+            Object brandObj = cboAddVehBrand.getEditor().getItem();
+            String hangXe = brandObj != null ? brandObj.toString().trim() : "";
+            String model = txtAddVehModel.getText().trim();
 
             int year = Integer.parseInt(txtAddVehYear.getText().trim());
-            String color = txtAddVehColor.getText().trim();
+            Object colorObj = cboAddVehColor.getEditor().getItem();
+            String color = colorObj != null ? colorObj.toString().trim() : "";
             float odo = Float.parseFloat(txtAddVehOdo.getText().trim().replaceAll("[^0-9.]", ""));
             String engine = "";
             LocalDateTime regDate = LocalDate.parse(txtAddVehRegDate.getText().trim(), DMY).atStartOfDay();
@@ -223,7 +238,17 @@ public final class FormThemXePanel extends JPanel {
         }
     }
 
+    private JPanel formFieldCombo(String label, JComboBox<String> cbo, String hint) {
+        styleCombo(cbo);
+        return wrapFieldBox(label, cbo, hint);
+    }
+
     private JPanel formFieldInput(String label, JTextField tf, String hint) {
+        styleInput(tf, null);
+        return wrapFieldBox(label, tf, hint);
+    }
+
+    private JPanel wrapFieldBox(String label, JComponent field, String hint) {
         JPanel p = new JPanel();
         p.setOpaque(false);
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
@@ -238,9 +263,8 @@ public final class FormThemXePanel extends JPanel {
         p.add(l);
         p.add(Box.createVerticalStrut(6));
 
-        styleInput(tf, null);
-        tf.setAlignmentX(LEFT_ALIGNMENT);
-        p.add(tf);
+        field.setAlignmentX(LEFT_ALIGNMENT);
+        p.add(field);
 
         p.add(Box.createVerticalStrut(4));
         JLabel h = new JLabel(hint != null && !hint.isEmpty() ? hint : " ");
@@ -254,6 +278,14 @@ public final class FormThemXePanel extends JPanel {
 
         p.setAlignmentX(LEFT_ALIGNMENT);
         return p;
+    }
+
+    private void styleCombo(JComboBox<String> cbo) {
+        cbo.setFont(Theme.font(Font.PLAIN, 13));
+        cbo.putClientProperty(FlatClientProperties.STYLE, "arc:10; borderColor:#D5DBE5");
+        cbo.setPreferredSize(new Dimension(200, 38));
+        cbo.setMinimumSize(new Dimension(50, 38));
+        cbo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
     }
 
     private void styleInput(JTextField tf, String placeholder) {

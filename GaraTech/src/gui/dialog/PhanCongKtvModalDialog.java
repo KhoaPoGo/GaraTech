@@ -2,9 +2,7 @@ package gui.dialog;
 
 import bus.PhieuTiepNhanSuaChuaBus;
 import com.formdev.flatlaf.FlatClientProperties;
-import dao.NhanVienDao;
 import dao.NhanVienDao.KtvWithLoad;
-import dao.PhieuTiepNhanSuaChuaDao;
 import entity.ChiTietDichVu;
 import entity.KhachHang;
 import entity.NhanVien;
@@ -46,9 +44,9 @@ public final class PhanCongKtvModalDialog extends JDialog {
 
     private final String maPhieu;
     private final Runnable onConfirmedCallback;
-    private final PhieuTiepNhanSuaChuaDao phieuDao = new PhieuTiepNhanSuaChuaDao();
+    // Toàn bộ truy vấn dữ liệu đi qua phieuBus (chuẩn 3 tầng GUI -> BUS -> DAO)
     private final PhieuTiepNhanSuaChuaBus phieuBus = new PhieuTiepNhanSuaChuaBus();
-    private final NhanVienDao nhanVienDao = new NhanVienDao();
+    // Dùng phieuBus.layDanhSachKtvKemTai() thay vì gọi thẳng NhanVienDao
 
     private PhieuTiepNhanSuaChua currentEntity;
     private List<KtvWithLoad> listKtv = new ArrayList<>();
@@ -170,7 +168,7 @@ public final class PhanCongKtvModalDialog extends JDialog {
 
     private void loadTechnicians() {
         try {
-            listKtv = nhanVienDao.findKyThuatVienKemTai();
+            listKtv = phieuBus.layDanhSachKtvKemTai();
         } catch (Exception ex) {
             listKtv = new ArrayList<>();
         }
@@ -178,7 +176,7 @@ public final class PhanCongKtvModalDialog extends JDialog {
 
     private void loadData() {
         try {
-            currentEntity = phieuDao.findById(maPhieu);
+            currentEntity = phieuBus.layThongTinPhieu(maPhieu);
         } catch (Exception ex) {
             Msg.error(this, "Không thể tải thông tin phiếu " + maPhieu + ": " + ex.getMessage());
             return;

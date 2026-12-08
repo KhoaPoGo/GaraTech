@@ -2,9 +2,13 @@ package bus;
 
 import dao.DichVuDao;
 import dao.KhachHangDao;
+import dao.NhanVienDao;
+import dao.NhanVienDao.KtvWithLoad;
 import dao.PhieuTiepNhanSuaChuaDao;
 import dao.PhieuTiepNhanSuaChuaDao.PhieuTiepNhanSuaChuaRow;
 import dao.PhuTungDao;
+import dao.TiepNhanDashboardDao;
+import dao.TiepNhanDashboardDao.DashboardData;
 import dao.XeDao;
 import entity.ChiTietDichVu;
 import entity.ChiTietLinhKien;
@@ -31,6 +35,8 @@ public class PhieuTiepNhanSuaChuaBus {
     private final PhieuTiepNhanSuaChuaDao phieuDao = new PhieuTiepNhanSuaChuaDao();
     private final DichVuDao dichVuDao = new DichVuDao();
     private final PhuTungDao phuTungDao = new PhuTungDao();
+    private final NhanVienDao nhanVienDao = new NhanVienDao();
+    private final TiepNhanDashboardDao dashboardDao = new TiepNhanDashboardDao();
 
     public record TiepNhanInput(
             String maKH,
@@ -490,6 +496,22 @@ public class PhieuTiepNhanSuaChuaBus {
             e.printStackTrace();
             return Collections.emptyList();
         }
+    }
+
+    public DashboardData layDashboardTiepNhan() throws SQLException {
+        return dashboardDao.getDashboardData();
+    }
+
+    public List<KtvWithLoad> layDanhSachKtvKemTai() throws SQLException {
+        return nhanVienDao.findKyThuatVienKemTai();
+    }
+
+    public List<DichVu> layDanhSachDichVuHoatDong() throws SQLException {
+        return dichVuDao.findActive();
+    }
+
+    public List<PhuTung> layDanhSachPhuTung() throws SQLException {
+        return phuTungDao.findAll();
     }
 
     public static ChiPhiSummary tinhChiPhi(PhieuTiepNhanSuaChua phieu) {

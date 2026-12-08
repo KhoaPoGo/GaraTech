@@ -67,10 +67,14 @@ public final class DanhSachKhachHangXePanel extends JPanel {
     private final JTextField searchPlateField = new JTextField();
     private final JLabel lblCustomerCount = UI.muted("0 khách hàng");
 
-    // Customer table
+    // Customer table & pagination (tối đa 10 khách hàng / trang)
+    private static final int PAGE_SIZE = 10;
     private final DefaultTableModel tableModel = UI.readOnlyModel("Khách hàng", "Số điện thoại", "Xe liên kết", "Điểm");
     private final JTable customerTable = UI.table(tableModel);
     private final JLabel lblPagingStatus = UI.muted("Đang chọn --- · Trang 1 / 1");
+    private final JButton btnPrev = new JButton("< Trước");
+    private final JButton btnNext = new JButton("Sau >");
+    private int currentPage = 1;
 
     // Profile card
     private final JLabel lblProfileHeader = UI.h2("Hồ sơ khách hàng");
@@ -194,12 +198,12 @@ public final class DanhSachKhachHangXePanel extends JPanel {
 
         JPanel pageBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         pageBtns.setOpaque(false);
-        JButton btnPrev = new JButton("< Trước");
         btnPrev.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
         btnPrev.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        JButton btnNext = new JButton("Sau >");
+        btnPrev.setEnabled(false);
         btnNext.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
         btnNext.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnNext.setEnabled(false);
         pageBtns.add(btnPrev);
         pageBtns.add(btnNext);
         footer.add(pageBtns, BorderLayout.EAST);
@@ -471,11 +475,27 @@ public final class DanhSachKhachHangXePanel extends JPanel {
         customerTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 int row = customerTable.getSelectedRow();
-                if (row >= 0 && row < currentList.size()) {
-                    selectCustomer(currentList.get(row));
-                    lblPagingStatus.setText(String.format("Đang chọn: %s · %d / %d khách hàng",
-                            currentList.get(row).hoTen(), row + 1, currentList.size()));
+                int globalIdx = (currentPage - 1) * PAGE_SIZE + row;
+                if (row >= 0 && globalIdx >= 0 && globalIdx < currentList.size()) {
+                    selectCustomer(currentList.get(globalIdx));
+                    int totalPages = Math.max(1, (int) Math.ceil(currentList.size() / (double) PAGE_SIZE));
+                    lblPagingStatus.setText(String.format("Đang chọn: %s · Trang %d / %d (%d khách hàng)",
+                            currentList.get(globalIdx).hoTen(), currentPage, totalPages, currentList.size()));
                 }
+            }
+        });
+
+        btnPrev.addActionListener(e -> {
+            if (currentPage > 1) {
+                currentPage--;
+                renderCurrentPage();
+            }
+        });
+        btnNext.addActionListener(e -> {
+            int totalPages = Math.max(1, (int) Math.ceil(currentList.size() / (double) PAGE_SIZE));
+            if (currentPage < totalPages) {
+                currentPage++;
+                renderCurrentPage();
             }
         });
 
@@ -511,24 +531,37 @@ public final class DanhSachKhachHangXePanel extends JPanel {
         String kw = searchKeywordField.getText();
         String plate = searchPlateField.getText();
         if ((kw == null || kw.isBlank()) && (plate == null || plate.isBlank())) {
-        	currentList = new ArrayList<>();
+            currentList = new ArrayList<>();
+            currentPage = 1;
             tableModel.setRowCount(0);
             clearDetail();
+            btnPrev.setEnabled(false);
+            btnNext.setEnabled(false);
             lblCustomerCount.setText("0 khách hàng");
             lblPagingStatus.setText("Nhập tên/SĐT hoặc biển số xe để tra cứu khách hàng");
             return;
         }
         currentList = KhachHangXeBus.search(kw, plate);
-        updateCustomerTable(currentList);
+        currentPage = 1;
+        renderCurrentPage();
     }
 
     private void doSearch() {
         loadData();
     }
 
-    private void updateCustomerTable(List<KhachHangOverview> list) {
+    private void renderCurrentPage() {
         tableModel.setRowCount(0);
-        for (KhachHangOverview k : list) {
+        int total = currentList.size();
+        int totalPages = Math.max(1, (int) Math.ceil(total / (double) PAGE_SIZE));
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        int start = (currentPage - 1) * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, total);
+
+        for (int i = start; i < end; i++) {
+            KhachHangOverview k = currentList.get(i);
             tableModel.addRow(new Object[]{
                     k.hoTen() + " (" + k.maKH() + ")",
                     k.soDienThoai(),
@@ -536,12 +569,15 @@ public final class DanhSachKhachHangXePanel extends JPanel {
                     k.diemTichLuy()
             });
         }
-        lblCustomerCount.setText(list.size() + " khách hàng");
+        lblCustomerCount.setText(total + " khách hàng");
+        btnPrev.setEnabled(currentPage > 1);
+        btnNext.setEnabled(currentPage < totalPages);
 
-        if (!list.isEmpty()) {
+        if (end > start) {
             customerTable.setRowSelectionInterval(0, 0);
-            selectCustomer(list.get(0));
-            lblPagingStatus.setText(String.format("Đang chọn: %s · 1 / %d khách hàng", list.get(0).hoTen(), list.size()));
+            selectCustomer(currentList.get(start));
+            lblPagingStatus.setText(String.format("Đang chọn: %s · Trang %d / %d (hiển thị %d–%d / %d khách hàng)",
+                    currentList.get(start).hoTen(), currentPage, totalPages, start + 1, end, total));
         } else {
             clearDetail();
             lblPagingStatus.setText("Không tìm thấy khách hàng nào");
@@ -573,8 +609,13 @@ public final class DanhSachKhachHangXePanel extends JPanel {
         if (maKH == null) return;
         for (int i = 0; i < currentList.size(); i++) {
             if (currentList.get(i).maKH().equals(maKH)) {
-                customerTable.setRowSelectionInterval(i, i);
-                selectCustomer(currentList.get(i));
+                currentPage = (i / PAGE_SIZE) + 1;
+                renderCurrentPage();
+                int localRow = i % PAGE_SIZE;
+                if (localRow < tableModel.getRowCount()) {
+                    customerTable.setRowSelectionInterval(localRow, localRow);
+                    selectCustomer(currentList.get(i));
+                }
                 break;
             }
         }

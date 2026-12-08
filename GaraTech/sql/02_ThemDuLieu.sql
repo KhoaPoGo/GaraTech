@@ -290,9 +290,6 @@ INSERT INTO ChiTietHoaDon(maChiTietHD, maHoaDon, loaiChiTiet, maDichVu, maPhuTun
  ('CTHD00002', 'HD20261108-0001', 'DichVu', 'DV0002', NULL, N'Thay má phanh trước', 1, 250000, 0),
  ('CTHD00003', 'HD20261108-0001', 'PhuTung', NULL, 'PT0001', N'Dầu nhớt 5W-30 (1L)', 3, 180000, 0),
  ('CTHD00004', 'HD20261108-0001', 'PhuTung', NULL, 'PT0002', N'Lọc dầu động cơ', 1, 100000, 0);
-
-INSERT INTO GiaoDichThanhToan(maGiaoDich, maHoaDon, maNV, ngayThanhToan, soTien, phuongThuc, trangThai) VALUES
- ('GD-20261108-001', 'HD20261108-0001', 'NV26002', '2026-11-08 11:20:00', 1144000, N'Chuyển khoản', N'Đã thanh toán');
 GO
 
 -- Kích hoạt lại các trigger kiểm tra
