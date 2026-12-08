@@ -2,6 +2,8 @@ package entity;
 
 public class ChiTietNhapKho {
 	private String maChiTietNK;
+	private PhieuNhapKho phieuNhapKho;
+	private PhuTung phuTung;
 	private int soLuongNhap;
 	private double donGiaNhap;
 	private double thanhTien;
@@ -58,6 +60,22 @@ public class ChiTietNhapKho {
 
 	public void setGhiChu(String ghiChu) {
 		this.ghiChu = ghiChu;
+	}
+
+	public PhieuNhapKho getPhieuNhapKho() {
+		return phieuNhapKho;
+	}
+
+	public void setPhieuNhapKho(PhieuNhapKho phieuNhapKho) {
+		this.phieuNhapKho = phieuNhapKho;
+	}
+
+	public PhuTung getPhuTung() {
+		return phuTung;
+	}
+
+	public void setPhuTung(PhuTung phuTung) {
+		this.phuTung = phuTung;
 	}
 
 	@Override
