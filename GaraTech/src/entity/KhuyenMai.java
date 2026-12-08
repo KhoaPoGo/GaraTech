@@ -9,7 +9,7 @@ import java.util.Set;
 /** Entity KhuyenMai tương ứng bảng SQL (maKM, maNV, tên, phần trăm, ngày bắt đầu/kết thúc, ghi chú). */
 public class KhuyenMai {
     private String maKM;
-    private String maNVTao;
+    private NhanVien nhanVienTao;
     private String tenChuongTrinh;
     private double mucGiamPhanTram; // Ví dụ: 10.0 = giảm 10%
     private LocalDate ngayBatDau;
@@ -44,12 +44,28 @@ public class KhuyenMai {
         this.maKM = maKM;
     }
 
+    public NhanVien getNhanVienTao() {
+        return nhanVienTao;
+    }
+
+    public void setNhanVienTao(NhanVien nhanVienTao) {
+        this.nhanVienTao = nhanVienTao;
+    }
+
     public String getMaNVTao() {
-        return maNVTao;
+        return nhanVienTao != null ? nhanVienTao.getMaNV() : null;
     }
 
     public void setMaNVTao(String maNVTao) {
-        this.maNVTao = maNVTao;
+        if (maNVTao == null || maNVTao.trim().isEmpty()) {
+            this.nhanVienTao = null;
+        } else if (this.nhanVienTao == null) {
+            NhanVien nv = new NhanVien();
+            nv.setMaNV(maNVTao.trim());
+            this.nhanVienTao = nv;
+        } else {
+            this.nhanVienTao.setMaNV(maNVTao.trim());
+        }
     }
 
     public String getTenChuongTrinh() {

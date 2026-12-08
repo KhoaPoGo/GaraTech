@@ -1,13 +1,17 @@
 package entity;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class PhieuNhapKho {
 	private String maPhieuNK;
 	private LocalDateTime ngayNhap;
+	private NhanVien nhanVienKho;
 	private NhaCungCap nhaCungCap;
 	private double tongGiaTri;
 	private String trangThai;
+	private List<ChiTietNhapKho> dsChiTiet = new ArrayList<>();
 	
 	public PhieuNhapKho() {
 		super();
@@ -61,6 +65,22 @@ public class PhieuNhapKho {
 
 	public void setTrangThai(String trangThai) {
 		this.trangThai = trangThai;
+	}
+
+	public NhanVien getNhanVienKho() {
+		return nhanVienKho;
+	}
+
+	public void setNhanVienKho(NhanVien nhanVienKho) {
+		this.nhanVienKho = nhanVienKho;
+	}
+
+	public List<ChiTietNhapKho> getDsChiTiet() {
+		return dsChiTiet;
+	}
+
+	public void setDsChiTiet(List<ChiTietNhapKho> dsChiTiet) {
+		this.dsChiTiet = dsChiTiet != null ? dsChiTiet : new ArrayList<>();
 	}
 
 	@Override

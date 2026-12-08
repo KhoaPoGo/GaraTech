@@ -2,10 +2,10 @@ package entity;
 
 public class ChiTietHoaDon {
 	private String maChiTietHD;
-	private String maHoaDon;
+	private HoaDon hoaDon;
 	private String loaiChiTiet; // "DichVu" hoặc "PhuTung"
-	private String maDichVu;
-	private String maPhuTung;
+	private DichVu dichVu;
+	private PhuTung phuTung;
 	private String tenChiTiet;
 	private String donViTinh;
 	private int soLuong;
@@ -42,12 +42,26 @@ public class ChiTietHoaDon {
 		this.maChiTietHD = maChiTietHD;
 	}
 
+	public HoaDon getHoaDon() {
+		return hoaDon;
+	}
+
+	public void setHoaDon(HoaDon hoaDon) {
+		this.hoaDon = hoaDon;
+	}
+
 	public String getMaHoaDon() {
-		return maHoaDon;
+		return hoaDon != null ? hoaDon.getMaHoaDon() : null;
 	}
 
 	public void setMaHoaDon(String maHoaDon) {
-		this.maHoaDon = maHoaDon;
+		if (maHoaDon == null || maHoaDon.trim().isEmpty()) {
+			this.hoaDon = null;
+		} else if (this.hoaDon == null) {
+			this.hoaDon = new HoaDon(maHoaDon.trim());
+		} else {
+			this.hoaDon.setMaHoaDon(maHoaDon.trim());
+		}
 	}
 
 	public String getLoaiChiTiet() {
@@ -58,20 +72,50 @@ public class ChiTietHoaDon {
 		this.loaiChiTiet = loaiChiTiet;
 	}
 
+	public DichVu getDichVu() {
+		return dichVu;
+	}
+
+	public void setDichVu(DichVu dichVu) {
+		this.dichVu = dichVu;
+	}
+
 	public String getMaDichVu() {
-		return maDichVu;
+		return dichVu != null ? dichVu.getMaDichVu() : null;
 	}
 
 	public void setMaDichVu(String maDichVu) {
-		this.maDichVu = maDichVu;
+		if (maDichVu == null || maDichVu.trim().isEmpty()) {
+			this.dichVu = null;
+		} else if (this.dichVu == null) {
+			this.dichVu = new DichVu(maDichVu.trim());
+		} else {
+			this.dichVu.setMaDichVu(maDichVu.trim());
+		}
+	}
+
+	public PhuTung getPhuTung() {
+		return phuTung;
+	}
+
+	public void setPhuTung(PhuTung phuTung) {
+		this.phuTung = phuTung;
 	}
 
 	public String getMaPhuTung() {
-		return maPhuTung;
+		return phuTung != null ? phuTung.getMaPhuTung() : null;
 	}
 
 	public void setMaPhuTung(String maPhuTung) {
-		this.maPhuTung = maPhuTung;
+		if (maPhuTung == null || maPhuTung.trim().isEmpty()) {
+			this.phuTung = null;
+		} else if (this.phuTung == null) {
+			PhuTung pt = new PhuTung();
+			pt.setMaPhuTung(maPhuTung.trim());
+			this.phuTung = pt;
+		} else {
+			this.phuTung.setMaPhuTung(maPhuTung.trim());
+		}
 	}
 
 	public String getTenChiTiet() {
