@@ -127,7 +127,7 @@ public class PhieuTiepNhanSuaChuaDao {
                 SELECT TOP 1 maPhieu
                 FROM PhieuTiepNhanSuaChua
                 WHERE bienSo = ?
-                  AND trangThai NOT IN ('HOAN_TAT', 'DA_HUY')
+                  AND trangThai NOT IN ('HOAN_TAT', 'DA_THANH_TOAN', 'DA_HUY')
                 ORDER BY ngayGioTiepNhan DESC
                 """;
         try (PreparedStatement ps = c.prepareStatement(sql)) {
@@ -256,7 +256,7 @@ public class PhieuTiepNhanSuaChuaDao {
         } else if (trangThaiMoi == TrangThaiPhieu.HOAN_TAT) {
             sql.append(", thoiGianHoanThanh = SYSDATETIME() ");
         }
-        sql.append("WHERE maPhieu = ? AND trangThai NOT IN ('HOAN_TAT', 'DA_HUY')");
+        sql.append("WHERE maPhieu = ? AND trangThai NOT IN ('HOAN_TAT', 'DA_THANH_TOAN', 'DA_HUY')");
 
         try (Connection c = ConnectDB.getConnection();
              PreparedStatement ps = c.prepareStatement(sql.toString())) {
@@ -353,7 +353,7 @@ public class PhieuTiepNhanSuaChuaDao {
                 tinhTrangXe = ?,
                 thoiGianHenTra = ?,
                 ghiChuKyThuat = ?
-            WHERE maPhieu = ? AND trangThai NOT IN ('HOAN_TAT', 'DA_HUY')
+            WHERE maPhieu = ? AND trangThai NOT IN ('HOAN_TAT', 'DA_THANH_TOAN', 'DA_HUY')
             """;
         try (Connection c = ConnectDB.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             if (maNVKyThuat != null && !maNVKyThuat.isBlank()) {
