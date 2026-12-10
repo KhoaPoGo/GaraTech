@@ -20,3 +20,4 @@ public final class Main {
         new LoginFrame().setVisible(true);
     }
 }
+

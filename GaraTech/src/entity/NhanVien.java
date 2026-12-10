@@ -134,4 +134,3 @@ public class NhanVien {
 				+ ", diaChi=" + diaChi + ", vaiTro=" + vaiTro + ", heSoLuong=" + heSoLuong + ", luongCoBan="
 				+ luongCoBan + ", dangLam=" + dangLam + "]";
 	}
-}

@@ -65,4 +65,3 @@ public class TaiKhoan {
 				+ trangThaiDangNhap + ", maNV=" + maNV + "]";
 	}
 	
-}
